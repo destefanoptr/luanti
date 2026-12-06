@@ -301,8 +301,12 @@ void set_default_settings()
 	settings->setDefault("hud_scaling", "1.0");
 	// Armor HUD (client-side, reads the local player's armor inventory list)
 	settings->setDefault("armor_hud_enabled", "true");
+	// Durability display: points, percent or off
 	settings->setDefault("armor_hud_durability", "percent");
+	// Position: above_hotbar, left_of_hotbar, right_of_hotbar, top_left,
+	// top_right, bottom_left or bottom_right
 	settings->setDefault("armor_hud_position", "bottom_left");
+	// Layout of the icons: vertical or horizontal
 	settings->setDefault("armor_hud_orientation", "vertical");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");

@@ -876,14 +876,14 @@ void Hud::drawArmorHud()
 	// Anchor the group of icons on screen
 	v2s32 origin;
 	const s32 margin = std::max<s32>(icon / 2, 4);
-	if (position == "hotbar_left" || position == "hotbar_right" ||
-			position == "hotbar_above") {
+	if (position == "left_of_hotbar" || position == "right_of_hotbar" ||
+			position == "above_hotbar") {
 		core::rect<s32> hotbar = getHotbarScreenRect(player, m_screensize,
 				m_hotbar_imagesize, m_padding, m_scale_factor);
-		if (position == "hotbar_left") {
+		if (position == "left_of_hotbar") {
 			origin.X = hotbar.UpperLeftCorner.X - gap * 2 - group_w;
 			origin.Y = hotbar.LowerRightCorner.Y - group_h;
-		} else if (position == "hotbar_right") {
+		} else if (position == "right_of_hotbar") {
 			origin.X = hotbar.LowerRightCorner.X + gap * 2;
 			origin.Y = hotbar.LowerRightCorner.Y - group_h;
 		} else {
@@ -894,11 +894,13 @@ void Hud::drawArmorHud()
 		origin = v2s32(margin, margin);
 	} else if (position == "top_right") {
 		origin = v2s32((s32)m_screensize.X - margin - group_w, margin);
-	} else if (position == "bottom_left") {
-		origin = v2s32(margin, (s32)m_screensize.Y - margin - group_h);
-	} else {
+	} else if (position == "bottom_right") {
 		origin = v2s32((s32)m_screensize.X - margin - group_w,
 				(s32)m_screensize.Y - margin - group_h);
+	} else {
+		// "bottom_left" and unknown values (e.g. a typo in minetest.conf),
+		// which the settings menu shows as bottom left as well
+		origin = v2s32(margin, (s32)m_screensize.Y - margin - group_h);
 	}
 
 	// Keep the HUD on screen even on small windows

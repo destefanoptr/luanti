@@ -5,6 +5,7 @@
 #include "game_formspec.h"
 
 #include <iterator>
+#include <optional>
 #include <vector>
 
 #include "gettext.h"
@@ -85,8 +86,8 @@ struct LocalScriptingFormspecHandler : public TextDest
 static const char *const ARMOR_HUD_DURABILITY_VALUES[] = {
 	"points", "percent", "off"};
 static const char *const ARMOR_HUD_POSITION_VALUES[] = {
-	"hotbar_above", "hotbar_left", "hotbar_right", "top_left", "top_right",
-	"bottom_left", "bottom_right"};
+	"above_hotbar", "left_of_hotbar", "right_of_hotbar", "top_left",
+	"top_right", "bottom_left", "bottom_right"};
 static const char *const ARMOR_HUD_ORIENTATION_VALUES[] = {
 	"vertical", "horizontal"};
 
@@ -157,13 +158,19 @@ struct ArmorHudFormspecHandler : public TextDest
 
 	void gotText(const StringMap &fields)
 	{
+		// A checkbox value is only included in the fields when the checkbox is
+		// toggled (see GUIFormSpecMenu), not on a plain submit, so remember it
+		// until the Save button is pressed.
+		auto enabled_it = fields.find("armor_hud_enabled");
+		if (enabled_it != fields.end())
+			m_enabled = enabled_it->second == "true";
+
 		// The form is only saved when the Save button is pressed.
 		if (fields.find("btn_armor_hud_save") == fields.end())
 			return;
 
-		auto it = fields.find("armor_hud_enabled");
-		g_settings->setBool("armor_hud_enabled",
-				it != fields.end() && it->second == "true");
+		if (m_enabled.has_value())
+			g_settings->setBool("armor_hud_enabled", *m_enabled);
 
 		applyChoice(fields, "armor_hud_durability", armorHudDurabilityLabels(),
 				ARMOR_HUD_DURABILITY_VALUES, std::size(ARMOR_HUD_DURABILITY_VALUES));
@@ -172,6 +179,10 @@ struct ArmorHudFormspecHandler : public TextDest
 		applyChoice(fields, "armor_hud_orientation", armorHudOrientationLabels(),
 				ARMOR_HUD_ORIENTATION_VALUES, std::size(ARMOR_HUD_ORIENTATION_VALUES));
 	}
+
+private:
+	// Checkbox state from the last toggle, if the player touched it.
+	std::optional<bool> m_enabled;
 };
 
 struct HardcodedPauseFormspecHandler : public TextDest
@@ -598,7 +609,7 @@ void GameFormSpec::showArmorHudFormspec()
 	if (durability_sel < 0)
 		durability_sel = 1; // Percentages
 	if (position_sel < 0)
-		position_sel = 5; // Bottom left
+		position_sel = 5; // Bottom left, also the fallback of Hud::drawArmorHud()
 	if (orientation_sel < 0)
 		orientation_sel = 0; // Vertical
 
