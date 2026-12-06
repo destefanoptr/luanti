@@ -98,6 +98,9 @@ public:
 
 	void drawLuaElements(const v3s16 &camera_offset, bool only_unhidable);
 
+	// Draws the durability of the armor pieces equipped by the local player.
+	void drawArmorHud();
+
 private:
 	bool calculateScreenPos(const v3s16 &camera_offset, HudElement *e, v2s32 *pos);
 	void drawStatbar(v2s32 pos, u16 corner, u16 drawdir,

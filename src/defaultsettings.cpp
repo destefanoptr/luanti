@@ -299,6 +299,11 @@ void set_default_settings()
 	settings->setDefault("crosshair_alpha", "255");
 	settings->setDefault("recent_chat_messages", "6");
 	settings->setDefault("hud_scaling", "1.0");
+	// Armor HUD (client-side, reads the local player's armor inventory list)
+	settings->setDefault("armor_hud_enabled", "true");
+	settings->setDefault("armor_hud_durability", "percent");
+	settings->setDefault("armor_hud_position", "bottom_left");
+	settings->setDefault("armor_hud_orientation", "vertical");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

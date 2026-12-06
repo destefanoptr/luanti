@@ -790,6 +790,192 @@ void Hud::drawStatbar(v2s32 pos, u16 corner, u16 drawdir,
 		}
 	}
 }
+// Returns the screen rectangle covered by the hotbar. Used to anchor the armor
+// HUD next to the hotbar.
+static core::rect<s32> getHotbarScreenRect(LocalPlayer *player,
+		const v2u32 &screensize, s32 icon_size, s32 padding, f32 scale_factor)
+{
+	const HudElement *hotbar = nullptr;
+	for (const auto &e : player->hud.getElements()) {
+		if (e && e->type == HUD_ELEM_HOTBAR) {
+			hotbar = e.get();
+			break;
+		}
+	}
+	if (!hotbar) {
+		for (const auto &e : player->csm_hud.getElements()) {
+			if (e && e->type == HUD_ELEM_HOTBAR) {
+				hotbar = e.get();
+				break;
+			}
+		}
+	}
+
+	// Defaults of the hotbar element that builtin adds for old servers.
+	v2f pos(0.5f, 1.0f);
+	v2f align(0.0f, -1.0f);
+	v2f offset(0.0f, -4.0f);
+	u16 dir = HUD_DIR_LEFT_RIGHT;
+	if (hotbar) {
+		pos = hotbar->pos;
+		align = hotbar->align;
+		offset = hotbar->offset;
+		dir = hotbar->dir;
+	}
+
+	s32 cell = icon_size + padding * 2;
+	s32 count = std::max<s32>(1, player->getMaxHotbarItemcount());
+	s32 width = count * cell;
+	s32 height = cell;
+	if (dir == HUD_DIR_TOP_BOTTOM || dir == HUD_DIR_BOTTOM_TOP)
+		std::swap(width, height);
+
+	v2s32 p(std::floor(pos.X * (float)screensize.X + 0.5f),
+			std::floor(pos.Y * (float)screensize.Y + 0.5f));
+	p += v2s32(offset.X * scale_factor, offset.Y * scale_factor);
+	p.X += (align.X - 1.0f) * width * 0.5f;
+	p.Y += (align.Y - 1.0f) * height * 0.5f;
+	return core::rect<s32>(p, core::dimension2di(width, height));
+}
+
+void Hud::drawArmorHud()
+{
+	if (!player || !inventory)
+		return;
+	if (!g_settings->getBool("armor_hud_enabled"))
+		return;
+
+	InventoryList *armor = inventory->getList("armor");
+	if (!armor)
+		return;
+
+	// Collect the equipped armor pieces. Mineclonia (like MineClone2) stores
+	// them in slots 2..5 (helmet, chestplate, leggings, boots), while simpler
+	// armor mods use 1..4. The list size tells us which layout to expect.
+	const u32 first_slot = armor->getSize() >= 5 ? 2 : 1;
+	std::vector<const ItemStack *> pieces;
+	for (u32 i = first_slot; i <= armor->getSize() && pieces.size() < 4; i++) {
+		const ItemStack &item = armor->getItem(i - 1);
+		if (!item.empty())
+			pieces.push_back(&item);
+	}
+	if (pieces.empty())
+		return;
+
+	const std::string position = g_settings->get("armor_hud_position");
+	const std::string durability = g_settings->get("armor_hud_durability");
+	const bool vertical = g_settings->get("armor_hud_orientation") != "horizontal";
+
+	const s32 icon = std::max<s32>(m_hotbar_imagesize, 8);
+	const s32 gap = std::max<s32>(2, m_padding);
+	const s32 cell = icon + gap;
+	const s32 pieces_count = (s32)pieces.size();
+	const s32 group_w = vertical ? icon : pieces_count * cell - gap;
+	const s32 group_h = vertical ? pieces_count * cell - gap : icon;
+
+	// Anchor the group of icons on screen
+	v2s32 origin;
+	const s32 margin = std::max<s32>(icon / 2, 4);
+	if (position == "hotbar_left" || position == "hotbar_right" ||
+			position == "hotbar_above") {
+		core::rect<s32> hotbar = getHotbarScreenRect(player, m_screensize,
+				m_hotbar_imagesize, m_padding, m_scale_factor);
+		if (position == "hotbar_left") {
+			origin.X = hotbar.UpperLeftCorner.X - gap * 2 - group_w;
+			origin.Y = hotbar.LowerRightCorner.Y - group_h;
+		} else if (position == "hotbar_right") {
+			origin.X = hotbar.LowerRightCorner.X + gap * 2;
+			origin.Y = hotbar.LowerRightCorner.Y - group_h;
+		} else {
+			origin.X = (hotbar.UpperLeftCorner.X + hotbar.LowerRightCorner.X) / 2 - group_w / 2;
+			origin.Y = hotbar.UpperLeftCorner.Y - gap * 2 - group_h;
+		}
+	} else if (position == "top_left") {
+		origin = v2s32(margin, margin);
+	} else if (position == "top_right") {
+		origin = v2s32((s32)m_screensize.X - margin - group_w, margin);
+	} else if (position == "bottom_left") {
+		origin = v2s32(margin, (s32)m_screensize.Y - margin - group_h);
+	} else {
+		origin = v2s32((s32)m_screensize.X - margin - group_w,
+				(s32)m_screensize.Y - margin - group_h);
+	}
+
+	// Keep the HUD on screen even on small windows
+	origin.X = core::clamp(origin.X, 4, std::max<s32>(4, (s32)m_screensize.X - group_w - 4));
+	origin.Y = core::clamp(origin.Y, 4, std::max<s32>(4, (s32)m_screensize.Y - group_h - 4));
+
+	const IItemDefManager *idef = client->getItemDefManager();
+	const u32 font_size = std::max<u32>(9,
+			(u32)std::round(g_fontengine->getDefaultFontSize() * m_hud_scaling * 0.85f));
+	gui::IGUIFont *const hud_font = g_fontengine->getFont(font_size);
+
+	for (s32 i = 0; i < pieces_count; i++) {
+		const ItemStack &item = *pieces[i];
+		v2s32 p = origin;
+		if (vertical)
+			p.Y += i * cell;
+		else
+			p.X += i * cell;
+		core::rect<s32> rect(p.X, p.Y, p.X + icon, p.Y + icon);
+
+		// Icon background and inventory image of the armor piece
+		driver->draw2DRectangle(video::SColor(110, 0, 0, 0), rect);
+		const ItemDefinition &def = item.getDefinition(idef);
+		std::string texture = item.getInventoryImage(idef).name;
+		if (texture.empty())
+			texture = def.inventory_image.name;
+		video::ITexture *tex = texture.empty() ? nullptr : tsrc->getTexture(texture);
+		if (tex) {
+			const video::SColor white(255, 255, 255, 255);
+			const video::SColor colors[] = {white, white, white, white};
+			core::dimension2di imgsize(tex->getOriginalSize());
+			draw2DImageFilterScaled(driver, tex, rect,
+					core::rect<s32>(core::position2d<s32>(0, 0), imgsize),
+					nullptr, colors, true);
+		}
+
+		if (durability == "off" || durability == "hidden")
+			continue;
+
+		// Remaining durability, as a percentage or as durability points.
+		// 65535 (no wear) to 0 (broken).
+		const float fraction = 1.0f - (float)item.wear / 65535.0f;
+		std::string text;
+		if (durability == "points") {
+			s32 max_points = 0;
+			auto it = def.groups.find("mcl_armor_uses");
+			if (it != def.groups.end())
+				max_points = it->second;
+			if (max_points <= 0)
+				max_points = 65535; // No known maximum: use luanti wear points
+			text = std::to_string(std::max(0, (s32)std::lround(fraction * max_points)));
+		} else {
+			text = std::to_string((s32)std::lround(fraction * 100.0f)) + "%";
+		}
+
+		video::SColor color;
+		if (fraction > 0.66f)
+			color = video::SColor(255, 90, 255, 90);
+		else if (fraction > 0.33f)
+			color = video::SColor(255, 255, 235, 80);
+		else
+			color = video::SColor(255, 255, 80, 80);
+
+		std::wstring wtext = utf8_to_wide(text);
+		core::dimension2d<u32> textsize = hud_font->getDimension(wtext.c_str());
+		s32 text_w = (s32)textsize.Width;
+		s32 text_h = (s32)textsize.Height;
+		s32 tx = rect.UpperLeftCorner.X + (icon - text_w) / 2;
+		s32 ty = rect.LowerRightCorner.Y - text_h - std::max<s32>(1, icon / 32);
+		core::rect<s32> text_rect(tx, ty, tx + text_w, ty + text_h);
+		// Simple shadow for readability on bright textures
+		hud_font->draw(wtext.c_str(), text_rect + v2s32(1, 1),
+				video::SColor(200, 0, 0, 0));
+		hud_font->draw(wtext.c_str(), text_rect, color);
+	}
+}
+
 void Hud::drawHotbar(const v2s32 &pos, const v2f &offset, u16 dir, const v2f &align)
 {
 	if (g_touchcontrols)

@@ -23,6 +23,7 @@ class IGameCallback
 public:
 	virtual void exitToOS() = 0;
 	virtual void openSettings() = 0;
+	virtual void openArmorHudSettings() = 0;
 	virtual void disconnect() = 0;
 	virtual void changePassword() = 0;
 	virtual void changeVolume() = 0;
@@ -155,6 +156,11 @@ public:
 		settings_requested = true;
 	}
 
+	void openArmorHudSettings() override
+	{
+		armor_hud_requested = true;
+	}
+
 	void disconnect() override
 	{
 		disconnect_requested = true;
@@ -182,6 +188,7 @@ public:
 
 	bool disconnect_requested = false;
 	bool settings_requested = false;
+	bool armor_hud_requested = false;
 	bool changepassword_requested = false;
 	bool changevolume_requested = false;
 	bool touchscreenlayout_requested = false;

@@ -4,6 +4,9 @@
 
 #include "game_formspec.h"
 
+#include <iterator>
+#include <vector>
+
 #include "gettext.h"
 #include "nodemetadata.h"
 #include "renderingengine.h"
@@ -77,6 +80,100 @@ struct LocalScriptingFormspecHandler : public TextDest
 	ScriptApiClientCommon *m_script = nullptr;
 };
 
+// Choices of the armor HUD settings. The labels are what the player sees in
+// the dropdowns, the values are what is stored in minetest.conf.
+static const char *const ARMOR_HUD_DURABILITY_VALUES[] = {
+	"points", "percent", "off"};
+static const char *const ARMOR_HUD_POSITION_VALUES[] = {
+	"hotbar_above", "hotbar_left", "hotbar_right", "top_left", "top_right",
+	"bottom_left", "bottom_right"};
+static const char *const ARMOR_HUD_ORIENTATION_VALUES[] = {
+	"vertical", "horizontal"};
+
+static std::vector<std::string> armorHudDurabilityLabels()
+{
+	return {
+		// TRANSLATORS: Armor HUD durability display mode
+		strgettext("Numbers"),
+		strgettext("Percentages"),
+		// TRANSLATORS: Armor HUD durability display mode, no text
+		strgettext("Hidden"),
+	};
+}
+
+static std::vector<std::string> armorHudPositionLabels()
+{
+	return {
+		strgettext("Above hotbar"),
+		strgettext("Left of hotbar"),
+		strgettext("Right of hotbar"),
+		strgettext("Top left"),
+		strgettext("Top right"),
+		strgettext("Bottom left"),
+		strgettext("Bottom right"),
+	};
+}
+
+static std::vector<std::string> armorHudOrientationLabels()
+{
+	return {
+		strgettext("Vertical"),
+		strgettext("Horizontal"),
+	};
+}
+
+static int findChoice(const std::string &value, const char *const values[],
+		size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		if (value == values[i])
+			return (int)i;
+	}
+	return -1;
+}
+
+// Stores the dropdown choice selected in the formspec.
+static void applyChoice(const StringMap &fields, const std::string &key,
+		const std::vector<std::string> &labels, const char *const values[],
+		size_t count)
+{
+	auto it = fields.find(key);
+	if (it == fields.end())
+		return;
+	for (size_t i = 0; i < count && i < labels.size(); i++) {
+		if (it->second == labels[i]) {
+			g_settings->set(key, values[i]);
+			return;
+		}
+	}
+}
+
+struct ArmorHudFormspecHandler : public TextDest
+{
+	ArmorHudFormspecHandler()
+	{
+		m_formname = "MT_ARMOR_HUD";
+	}
+
+	void gotText(const StringMap &fields)
+	{
+		// The form is only saved when the Save button is pressed.
+		if (fields.find("btn_armor_hud_save") == fields.end())
+			return;
+
+		auto it = fields.find("armor_hud_enabled");
+		g_settings->setBool("armor_hud_enabled",
+				it != fields.end() && it->second == "true");
+
+		applyChoice(fields, "armor_hud_durability", armorHudDurabilityLabels(),
+				ARMOR_HUD_DURABILITY_VALUES, std::size(ARMOR_HUD_DURABILITY_VALUES));
+		applyChoice(fields, "armor_hud_position", armorHudPositionLabels(),
+				ARMOR_HUD_POSITION_VALUES, std::size(ARMOR_HUD_POSITION_VALUES));
+		applyChoice(fields, "armor_hud_orientation", armorHudOrientationLabels(),
+				ARMOR_HUD_ORIENTATION_VALUES, std::size(ARMOR_HUD_ORIENTATION_VALUES));
+	}
+};
+
 struct HardcodedPauseFormspecHandler : public TextDest
 {
 	HardcodedPauseFormspecHandler()
@@ -88,6 +185,11 @@ struct HardcodedPauseFormspecHandler : public TextDest
 	{
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
+			return;
+		}
+
+		if (fields.find("btn_armor_hud") != fields.end()) {
+			g_gamecallback->openArmorHudSettings();
 			return;
 		}
 
@@ -377,8 +479,8 @@ void GameFormSpec::showPauseMenu()
 
 	auto simple_singleplayer_mode = m_client->m_simple_singleplayer_mode;
 
-	const float button_height = 0.8f;
-	const float spacing = 0.38f;
+	const float button_height = 0.7f;
+	const float spacing = 0.28f;
 	float ypos = simple_singleplayer_mode ? 1.05f : 0.325f;
 	std::ostringstream os;
 
@@ -403,6 +505,10 @@ void GameFormSpec::showPauseMenu()
 	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_settings;"
 		// TRANSLATORS: Try to keep the translation short
 		<< strgettext("Settings") << "]";
+
+	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_armor_hud;"
+		// TRANSLATORS: Pause menu button, opens the armor HUD settings
+		<< strgettext("Armor HUD") << "]";
 
 #ifndef __ANDROID__
 #if USE_SOUND
@@ -474,6 +580,72 @@ void GameFormSpec::showPauseMenu()
 			m_client->getSoundManager());
 	m_formspec->setFocus("btn_continue");
 	// game will be paused in next step, if in singleplayer (see Game::m_is_paused)
+	m_formspec->doPause = true;
+}
+
+void GameFormSpec::showArmorHudFormspec()
+{
+	const auto durability_labels = armorHudDurabilityLabels();
+	const auto position_labels = armorHudPositionLabels();
+	const auto orientation_labels = armorHudOrientationLabels();
+
+	int durability_sel = findChoice(g_settings->get("armor_hud_durability"),
+			ARMOR_HUD_DURABILITY_VALUES, std::size(ARMOR_HUD_DURABILITY_VALUES));
+	int position_sel = findChoice(g_settings->get("armor_hud_position"),
+			ARMOR_HUD_POSITION_VALUES, std::size(ARMOR_HUD_POSITION_VALUES));
+	int orientation_sel = findChoice(g_settings->get("armor_hud_orientation"),
+			ARMOR_HUD_ORIENTATION_VALUES, std::size(ARMOR_HUD_ORIENTATION_VALUES));
+	if (durability_sel < 0)
+		durability_sel = 1; // Percentages
+	if (position_sel < 0)
+		position_sel = 5; // Bottom left
+	if (orientation_sel < 0)
+		orientation_sel = 0; // Vertical
+
+	auto join = [] (const std::vector<std::string> &labels) {
+		std::string result;
+		for (const auto &label : labels) {
+			if (!result.empty())
+				result += ",";
+			result += label;
+		}
+		return result;
+	};
+
+	std::ostringstream os;
+	os << "formspec_version[2]";
+	os << "size[8.5,5.0,true]";
+	// TRANSLATORS: Title of the armor HUD settings menu
+	os << "label[0.4,0.25;" << strgettext("Armor HUD") << "]";
+	os << "checkbox[0.4,0.8;armor_hud_enabled;"
+		// TRANSLATORS: Armor HUD settings, show or hide the armor icons
+		<< strgettext("Show armor HUD") << ";"
+		<< (g_settings->getBool("armor_hud_enabled") ? "true" : "false") << "]";
+	// TRANSLATORS: Armor HUD settings, how durability is displayed
+	os << "label[0.4,1.45;" << strgettext("Durability display") << "]";
+	os << "dropdown[0.4,1.65;3.7;armor_hud_durability;"
+		<< join(durability_labels) << ";" << (durability_sel + 1) << "]";
+	// TRANSLATORS: Armor HUD settings, where the armor icons are drawn
+	os << "label[4.5,1.45;" << strgettext("Position") << "]";
+	os << "dropdown[4.5,1.65;3.6;armor_hud_position;"
+		<< join(position_labels) << ";" << (position_sel + 1) << "]";
+	// TRANSLATORS: Armor HUD settings, arrangement of the armor icons
+	os << "label[0.4,2.95;" << strgettext("Layout") << "]";
+	os << "dropdown[0.4,3.2;3.7;armor_hud_orientation;"
+		<< join(orientation_labels) << ";" << (orientation_sel + 1) << "]";
+	// TRANSLATORS: Armor HUD settings, save button
+	os << "button_exit[0.4,4.1;2.4,0.8;btn_armor_hud_save;" << strgettext("Save") << "]";
+	// TRANSLATORS: Armor HUD settings, cancel button
+	os << "button_exit[3.0,4.1;2.4,0.8;btn_armor_hud_cancel;" << strgettext("Cancel") << "]";
+
+	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
+	ArmorHudFormspecHandler *txt_dst = new ArmorHudFormspecHandler();
+
+	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+			fs_src, txt_dst, m_client->getFormspecPrepend(),
+			m_client->getSoundManager());
+	m_formspec->setName("MT_ARMOR_HUD");
+	m_formspec->setFocus("btn_armor_hud_save");
 	m_formspec->doPause = true;
 }
 
@@ -550,6 +722,11 @@ bool GameFormSpec::handleCallbacks()
 	if (g_gamecallback->settings_requested) {
 		m_pause_script->open_settings();
 		g_gamecallback->settings_requested = false;
+	}
+
+	if (g_gamecallback->armor_hud_requested) {
+		showArmorHudFormspec();
+		g_gamecallback->armor_hud_requested = false;
 	}
 
 	if (g_gamecallback->changepassword_requested) {

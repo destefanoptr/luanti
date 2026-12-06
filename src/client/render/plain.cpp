@@ -51,6 +51,9 @@ void DrawHUD::run(PipelineContext &context)
 
 	context.hud->drawLuaElements(context.client->getCamera()->getOffset(), !context.show_hud);
 
+	if (context.show_hud)
+		context.hud->drawArmorHud();
+
 	if (context.show_hud) {
 		context.client->getCamera()->drawNametags();
 	}

@@ -39,6 +39,8 @@ struct GameFormSpec
 	void showDeathFormspecLegacy();
 	// Shows the hardcoded "main" pause menu.
 	void showPauseMenu();
+	// Shows the settings of the client-side armor HUD.
+	void showArmorHudFormspec();
 
 	void update();
 	void disableDebugView();
