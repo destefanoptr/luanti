@@ -148,7 +148,7 @@ toggle_aux1_key (Toggle Aux1 key) bool false
 #    the place button.
 #
 #    Requires: keyboard_mouse
-repeat_place_time (Place repetition interval) float 0.25 0.16 2.0
+repeat_place_time (Place repetition interval) float 0.25 0.01 2.0
 
 #    The minimum time in seconds it takes between digging nodes when holding
 #    the dig button.
