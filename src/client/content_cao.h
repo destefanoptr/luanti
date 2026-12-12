@@ -10,6 +10,7 @@
 
 #include "object_properties.h"
 #include "clientobject.h"
+#include "client/shield_status.h"
 #include "constants.h"
 #include "itemgroup.h"
 #include "client/tile.h"
@@ -295,6 +296,10 @@ public:
 
 	void updateNametag();
 
+	// Called when the server plays the sound that Mineclonia uses to signal
+	// that an axe disabled the shield of this object. See client/shield_status.h.
+	void onShieldDisabled();
+
 	void updateMarker();
 
 	void updateNodePos(bool interpolate_rot = true);
@@ -331,5 +336,12 @@ private:
 
 	/// Update the parent chain so getPosition() returns an up to date position.
 	void updateParentChain() const;
+
+	// Shield status of this object, drawn next to the nametag (players only).
+	shield_status::Status getShieldStatus() const;
+	bool hasShieldAttached() const;
+	void updateShieldStatus(float dtime);
+	// Seconds left before the shield of this object can block again.
+	float m_shield_disable_timer = 0.0f;
 
 };

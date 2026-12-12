@@ -312,6 +312,9 @@ void set_default_settings()
 	settings->setDefault("totem_counter_enabled", "true");
 	// Position: same values as armor_hud_position
 	settings->setDefault("totem_counter_position", "right_of_hotbar");
+	// Shield status tags next to the nametags of the other players (client-side,
+	// reads the shield entities that Mineclonia attaches to the players)
+	settings->setDefault("shield_status_enabled", "true");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

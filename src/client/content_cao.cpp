@@ -972,8 +972,7 @@ void GenericCAO::updateMarker()
 }
 
 void GenericCAO::updateNametag()
-{
-	if (m_is_local_player) // No nametag for local player
+{	if (m_is_local_player) // No nametag for local player
 		return;
 
 	if (m_prop.nametag.empty() || m_prop.nametag_color.getAlpha() == 0) {
@@ -995,12 +994,68 @@ void GenericCAO::updateNametag()
 	Nametag tmp{node, m_prop.nametag, m_prop.nametag_color,
 			m_prop.nametag_bgcolor, m_prop.nametag_fontsize, pos,
 			m_prop.nametag_scale_z};
+	tmp.shield_state = getShieldStatus();
 	if (!m_nametag) {
 		m_nametag = m_client->getCamera()->addNametag(tmp);
 		assert(m_nametag);
 	} else {
 		*m_nametag = tmp;
 	}
+}
+
+void GenericCAO::onShieldDisabled()
+{
+	if (!m_is_player || m_is_local_player)
+		return;
+	// Only players that really carry a shield get the tag. The server sends
+	// this sound also when a tool of a player breaks, so ignore it otherwise.
+	if (!hasShieldAttached())
+		return;
+	m_shield_disable_timer = shield_status::DISABLE_SECONDS;
+	if (m_nametag)
+		m_nametag->shield_state = shield_status::Status::Disabled;
+}
+
+bool GenericCAO::hasShieldAttached() const
+{
+	const std::string prefix = shield_status::ENTITY_NAME_PREFIX;
+	for (object_t child_id : m_attachment_child_ids) {
+		auto *cao = dynamic_cast<GenericCAO *>(m_env->getActiveObject(child_id));
+		if (!cao)
+			continue;
+		const std::string &name = cao->getName();
+		if (name.size() >= prefix.size() &&
+				name.compare(0, prefix.size(), prefix) == 0)
+			return true;
+	}
+	return false;
+}
+
+shield_status::Status GenericCAO::getShieldStatus() const
+{
+	if (!m_is_player || m_is_local_player)
+		return shield_status::Status::None;
+	if (m_shield_disable_timer > 0.0f)
+		return shield_status::Status::Disabled;
+	if (hasShieldAttached())
+		return shield_status::Status::Ready;
+	return shield_status::Status::None;
+}
+
+void GenericCAO::updateShieldStatus(float dtime)
+{
+	if (!m_is_player || m_is_local_player)
+		return;
+
+	if (m_shield_disable_timer > 0.0f)
+		m_shield_disable_timer = std::max(0.0f, m_shield_disable_timer - dtime);
+
+	if (!m_nametag)
+		return;
+
+	shield_status::Status status = getShieldStatus();
+	if (m_nametag->shield_state != status)
+		m_nametag->shield_state = status;
 }
 
 void GenericCAO::updateNodePos(bool interpolate_rot)
@@ -1034,6 +1089,8 @@ void GenericCAO::updateCameraOffset()
 
 void GenericCAO::step(float dtime, ClientEnvironment *env)
 {
+	updateShieldStatus(dtime);
+
 	// Handle model animations and update positions instantly to prevent lags
 	if (m_is_local_player) {
 		LocalPlayer *player = m_env->getLocalPlayer();

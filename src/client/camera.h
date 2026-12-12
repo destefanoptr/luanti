@@ -6,6 +6,7 @@
 
 #include "irrlichttypes.h"
 #include "inventory.h" // ItemStack
+#include "client/shield_status.h"
 #include "util/basic_macros.h"
 #include "util/numeric.h"
 #include <plane3d.h>
@@ -36,6 +37,8 @@ struct Nametag
 	std::optional<u32> textsize;
 	v3f pos; // offset from parent node
 	bool scale_z;
+	// Extra tag drawn to the right of the name (see client/shield_status.h).
+	shield_status::Status shield_state = shield_status::Status::None;
 
 	video::SColor getBgColor(bool use_fallback) const
 	{

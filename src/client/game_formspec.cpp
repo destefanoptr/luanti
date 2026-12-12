@@ -243,6 +243,13 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for the shield status tags next to the player names.
+		auto shield_it = fields.find("shield_status_enabled");
+		if (shield_it != fields.end()) {
+			g_settings->setBool("shield_status_enabled", shield_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -645,6 +652,12 @@ void GameFormSpec::showPauseMenu()
 	os << "checkbox[0.375,6.15;zoom_unrestricted;"
 		<< strgettext("Unrestricted zoom (hold Z)") << ";"
 		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
+
+	// TRANSLATORS: Pause menu checkbox, shows or hides the shield status tags
+	// that are drawn next to the names of the other players.
+	os << "checkbox[0.375,6.6;shield_status_enabled;"
+		<< strgettext("Shield statuses") << ";"
+		<< (g_settings->getBool("shield_status_enabled") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *

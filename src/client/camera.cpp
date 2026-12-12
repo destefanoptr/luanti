@@ -694,6 +694,7 @@ void Camera::drawNametags()
 	v2u32 screensize = driver->getScreenSize();
 
 	// Note: hidden nametags (e.g. GenericCAO) are removed from the array
+	const bool show_shield_status = g_settings->getBool("shield_status_enabled");
 	for (const Nametag *nametag : m_nametags) {
 		v3f pos = nametag->parent_node->getAbsolutePosition() + nametag->pos * BS;
 		f32 transformed_pos[4] = { pos.X, pos.Y, pos.Z, 1.0f };
@@ -752,6 +753,41 @@ void Camera::drawNametags()
 		// but draw text with escapes
 		font->draw(translate_string(wtext).c_str(),
 			size + screen_pos, nametag->textcolor);
+
+		if (nametag->shield_state == shield_status::Status::None ||
+				!show_shield_status)
+			continue;
+
+		// Shield status tag, drawn to the right of the name. Green: the player
+		// carries a usable shield. Red: an axe just disabled the shield.
+		const bool disabled =
+			nametag->shield_state == shield_status::Status::Disabled;
+		const auto wlabel = utf8_to_wide(disabled ?
+				strgettext("no shield") : strgettext("shield"));
+		core::dimension2du label_size = font->getDimension(wlabel.c_str());
+		const s32 pad_x = std::max<s32>(3, textsize.Height / 5);
+		const s32 pad_y = std::max<s32>(1, textsize.Height / 10);
+		const s32 gap = std::max<s32>(3, textsize.Height / 4);
+		const v2s32 tag_pos(screen_pos.X + (s32)textsize.Width + gap,
+				screen_pos.Y + ((s32)textsize.Height -
+					(s32)label_size.Height - pad_y * 2) / 2);
+		const core::rect<s32> tag_rect(tag_pos,
+				core::dimension2di((s32)label_size.Width + pad_x * 2,
+					(s32)label_size.Height + pad_y * 2));
+
+		const video::SColor tag_bg = disabled ?
+				video::SColor(220, 180, 40, 40) : video::SColor(220, 40, 170, 60);
+		driver->draw2DRectangle(tag_bg, tag_rect);
+		driver->draw2DRectangle(video::SColor(255, 255, 255, 255),
+				core::rect<s32>(tag_rect.UpperLeftCorner.X,
+					tag_rect.UpperLeftCorner.Y,
+					tag_rect.LowerRightCorner.X,
+					tag_rect.UpperLeftCorner.Y + 1));
+		font->draw(wlabel.c_str(),
+				core::rect<s32>(tag_pos.X + pad_x, tag_pos.Y + pad_y,
+					tag_pos.X + pad_x + (s32)label_size.Width,
+					tag_pos.Y + pad_y + (s32)label_size.Height),
+				video::SColor(255, 255, 255, 255));
 	}
 }
 

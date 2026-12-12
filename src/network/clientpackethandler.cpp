@@ -21,8 +21,10 @@
 #include "serialization.h"
 #include "util/strfnd.h"
 #include "client/clientevent.h"
+#include "client/content_cao.h"
 #include "client/sound.h"
 #include "client/localplayer.h"
+#include "client/shield_status.h"
 #include "client/totem_counter.h"
 #include "network/clientopcodes.h"
 #include "network/connection.h"
@@ -831,6 +833,14 @@ void Client::handleCommand_PlaySound(NetworkPacket* pkt)
 		LocalPlayer *player = m_env.getLocalPlayer();
 		if (player && pos.getDistanceFrom(player->getPosition() * (1.0f / BS)) < 3.0f)
 			player->totem_pop_count++;
+	}
+
+	// An axe disabled the shield of a player: Mineclonia plays this sound on the
+	// player object of the player whose shield was disabled.
+	if (spec.name == shield_status::DISABLE_SOUND && type == SoundLocation::Object &&
+			object_id != 0) {
+		if (auto *cao = dynamic_cast<GenericCAO *>(m_env.getActiveObject(object_id)))
+			cao->onShieldDisabled();
 	}
 
 	// Generate a new id
