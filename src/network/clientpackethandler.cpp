@@ -23,6 +23,7 @@
 #include "client/clientevent.h"
 #include "client/sound.h"
 #include "client/localplayer.h"
+#include "client/totem_counter.h"
 #include "network/clientopcodes.h"
 #include "network/connection.h"
 #include "network/networkpacket.h"
@@ -823,6 +824,14 @@ void Client::handleCommand_PlaySound(NetworkPacket* pkt)
 		// >= 5.8.0-dev
 		*pkt >> spec.start_time;
 	} while (0);
+
+	// A totem of undying was used: Mineclonia plays this sound at the position
+	// of the player that used it, so only our own pop is this close to us.
+	if (spec.name == totem_counter::SOUND_NAME && type != SoundLocation::Local) {
+		LocalPlayer *player = m_env.getLocalPlayer();
+		if (player && pos.getDistanceFrom(player->getPosition() * (1.0f / BS)) < 3.0f)
+			player->totem_pop_count++;
+	}
 
 	// Generate a new id
 	sound_handle_t client_id = (ephemeral && object_id == 0) ? 0 : m_sound->allocateId(2);

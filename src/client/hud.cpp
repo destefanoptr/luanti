@@ -26,6 +26,7 @@
 #include "util/enriched_string.h"
 #include "irrlicht_changes/CGUITTFont.h"
 #include "gui/drawItemStack.h"
+#include "client/totem_counter.h"
 #include <ICameraSceneNode.h>
 #include <IMesh.h>
 
@@ -838,6 +839,48 @@ static core::rect<s32> getHotbarScreenRect(LocalPlayer *player,
 	return core::rect<s32>(p, core::dimension2di(width, height));
 }
 
+// Anchors a small HUD group (armor icons, totem counter) at one of the
+// positions selectable in the pause menu. Unknown values fall back to the
+// bottom left corner, like the settings menu does.
+static v2s32 getHudGroupOrigin(const std::string &position,
+		const v2u32 &screensize, LocalPlayer *player, s32 icon_size,
+		s32 padding, f32 scale_factor, s32 group_w, s32 group_h)
+{
+	v2s32 origin;
+	const s32 gap = std::max<s32>(2, padding);
+	const s32 margin = std::max<s32>(icon_size / 2, 4);
+
+	if (position == "left_of_hotbar" || position == "right_of_hotbar" ||
+			position == "above_hotbar") {
+		core::rect<s32> hotbar = getHotbarScreenRect(player, screensize,
+				icon_size, padding, scale_factor);
+		if (position == "left_of_hotbar") {
+			origin.X = hotbar.UpperLeftCorner.X - gap * 2 - group_w;
+			origin.Y = hotbar.LowerRightCorner.Y - group_h;
+		} else if (position == "right_of_hotbar") {
+			origin.X = hotbar.LowerRightCorner.X + gap * 2;
+			origin.Y = hotbar.LowerRightCorner.Y - group_h;
+		} else {
+			origin.X = (hotbar.UpperLeftCorner.X + hotbar.LowerRightCorner.X) / 2 - group_w / 2;
+			origin.Y = hotbar.UpperLeftCorner.Y - gap * 2 - group_h;
+		}
+	} else if (position == "top_left") {
+		origin = v2s32(margin, margin);
+	} else if (position == "top_right") {
+		origin = v2s32((s32)screensize.X - margin - group_w, margin);
+	} else if (position == "bottom_right") {
+		origin = v2s32((s32)screensize.X - margin - group_w,
+				(s32)screensize.Y - margin - group_h);
+	} else {
+		origin = v2s32(margin, (s32)screensize.Y - margin - group_h);
+	}
+
+	// Keep the HUD on screen even on small windows
+	origin.X = core::clamp(origin.X, 4, std::max<s32>(4, (s32)screensize.X - group_w - 4));
+	origin.Y = core::clamp(origin.Y, 4, std::max<s32>(4, (s32)screensize.Y - group_h - 4));
+	return origin;
+}
+
 void Hud::drawArmorHud()
 {
 	if (!player || !inventory)
@@ -873,39 +916,8 @@ void Hud::drawArmorHud()
 	const s32 group_w = vertical ? icon : pieces_count * cell - gap;
 	const s32 group_h = vertical ? pieces_count * cell - gap : icon;
 
-	// Anchor the group of icons on screen
-	v2s32 origin;
-	const s32 margin = std::max<s32>(icon / 2, 4);
-	if (position == "left_of_hotbar" || position == "right_of_hotbar" ||
-			position == "above_hotbar") {
-		core::rect<s32> hotbar = getHotbarScreenRect(player, m_screensize,
-				m_hotbar_imagesize, m_padding, m_scale_factor);
-		if (position == "left_of_hotbar") {
-			origin.X = hotbar.UpperLeftCorner.X - gap * 2 - group_w;
-			origin.Y = hotbar.LowerRightCorner.Y - group_h;
-		} else if (position == "right_of_hotbar") {
-			origin.X = hotbar.LowerRightCorner.X + gap * 2;
-			origin.Y = hotbar.LowerRightCorner.Y - group_h;
-		} else {
-			origin.X = (hotbar.UpperLeftCorner.X + hotbar.LowerRightCorner.X) / 2 - group_w / 2;
-			origin.Y = hotbar.UpperLeftCorner.Y - gap * 2 - group_h;
-		}
-	} else if (position == "top_left") {
-		origin = v2s32(margin, margin);
-	} else if (position == "top_right") {
-		origin = v2s32((s32)m_screensize.X - margin - group_w, margin);
-	} else if (position == "bottom_right") {
-		origin = v2s32((s32)m_screensize.X - margin - group_w,
-				(s32)m_screensize.Y - margin - group_h);
-	} else {
-		// "bottom_left" and unknown values (e.g. a typo in minetest.conf),
-		// which the settings menu shows as bottom left as well
-		origin = v2s32(margin, (s32)m_screensize.Y - margin - group_h);
-	}
-
-	// Keep the HUD on screen even on small windows
-	origin.X = core::clamp(origin.X, 4, std::max<s32>(4, (s32)m_screensize.X - group_w - 4));
-	origin.Y = core::clamp(origin.Y, 4, std::max<s32>(4, (s32)m_screensize.Y - group_h - 4));
+	const v2s32 origin = getHudGroupOrigin(position, m_screensize, player,
+			icon, m_padding, m_scale_factor, group_w, group_h);
 
 	const IItemDefManager *idef = client->getItemDefManager();
 	const u32 font_size = std::max<u32>(9,
@@ -976,6 +988,98 @@ void Hud::drawArmorHud()
 				video::SColor(200, 0, 0, 0));
 		hud_font->draw(wtext.c_str(), text_rect, color);
 	}
+}
+
+static u32 countTotemsInInventory(Inventory *inventory)
+{
+	u32 count = 0;
+	for (const char *listname : {"main", "offhand"}) {
+		InventoryList *list = inventory->getList(listname);
+		if (!list)
+			continue;
+		for (u32 i = 0; i < list->getSize(); i++) {
+			const ItemStack &item = list->getItem(i);
+			if (totem_counter::isTotemItem(item.name))
+				count += item.count;
+		}
+	}
+	return count;
+}
+
+void Hud::drawTotemCounter()
+{
+	if (!player || !inventory)
+		return;
+	if (!g_settings->getBool("totem_counter_enabled"))
+		return;
+
+	// Only draw the counter in games that actually have the totem of undying
+	// (Mineclonia / MineClone2), so it doesn't show up as a missing texture
+	// elsewhere.
+	const IItemDefManager *idef = client->getItemDefManager();
+	if (!idef->isKnown(totem_counter::ITEM_NAME))
+		return;
+
+	const u32 totems = countTotemsInInventory(inventory);
+	const u32 pops = player->totem_pop_count;
+	const std::string position = g_settings->get("totem_counter_position");
+
+	const s32 icon = std::max<s32>(m_hotbar_imagesize, 8);
+	const s32 gap = std::max<s32>(2, m_padding);
+	const u32 font_size = std::max<u32>(9,
+			(u32)std::round(g_fontengine->getDefaultFontSize() * m_hud_scaling * 0.85f));
+	gui::IGUIFont *const hud_font = g_fontengine->getFont(font_size);
+
+	const std::wstring count_text = utf8_to_wide("x" + std::to_string(totems));
+	const std::wstring pops_text = utf8_to_wide(std::string("Pops: ") +
+			std::to_string(pops));
+	core::dimension2d<u32> count_size = hud_font->getDimension(count_text.c_str());
+	core::dimension2d<u32> pops_size = hud_font->getDimension(pops_text.c_str());
+
+	const s32 group_w = gap + icon + gap + (s32)pops_size.Width + gap;
+	const s32 group_h = icon + gap * 2;
+	const v2s32 origin = getHudGroupOrigin(position, m_screensize, player,
+			icon, m_padding, m_scale_factor, group_w, group_h);
+
+	driver->draw2DRectangle(video::SColor(110, 0, 0, 0),
+			core::rect<s32>(origin, core::dimension2di(group_w, group_h)));
+
+	const core::rect<s32> icon_rect(origin.X + gap, origin.Y + gap,
+			origin.X + gap + icon, origin.Y + gap + icon);
+
+	// Icon of the totem, using the item definition so texture packs apply.
+	std::string texture = idef->get(totem_counter::ITEM_NAME).inventory_image.name;
+	if (texture.empty())
+		texture = "mcl_totems_totem.png";
+	video::ITexture *tex = tsrc->getTexture(texture);
+	if (tex) {
+		const video::SColor white(255, 255, 255, 255);
+		const video::SColor colors[] = {white, white, white, white};
+		core::dimension2di imgsize(tex->getOriginalSize());
+		draw2DImageFilterScaled(driver, tex, icon_rect,
+				core::rect<s32>(core::position2d<s32>(0, 0), imgsize),
+				nullptr, colors, true);
+	}
+
+	// Number of carried totems, drawn like an item stack count.
+	const s32 count_x = icon_rect.LowerRightCorner.X - (s32)count_size.Width - 1;
+	const s32 count_y = icon_rect.LowerRightCorner.Y - (s32)count_size.Height;
+	const core::rect<s32> count_rect(count_x, count_y,
+			count_x + (s32)count_size.Width, count_y + (s32)count_size.Height);
+	hud_font->draw(count_text.c_str(), count_rect + v2s32(1, 1),
+			video::SColor(200, 0, 0, 0));
+	hud_font->draw(count_text.c_str(), count_rect,
+			video::SColor(255, 255, 255, 255));
+
+	// Number of totems used so far in this session.
+	const s32 pops_x = icon_rect.LowerRightCorner.X + gap;
+	const s32 pops_y = origin.Y + (group_h - (s32)pops_size.Height) / 2;
+	const core::rect<s32> pops_rect(pops_x, pops_y,
+			pops_x + (s32)pops_size.Width, pops_y + (s32)pops_size.Height);
+	hud_font->draw(pops_text.c_str(), pops_rect + v2s32(1, 1),
+			video::SColor(200, 0, 0, 0));
+	hud_font->draw(pops_text.c_str(), pops_rect,
+			video::SColor(255, 255, 215, 70));
 }
 
 void Hud::drawHotbar(const v2s32 &pos, const v2f &offset, u16 dir, const v2f &align)

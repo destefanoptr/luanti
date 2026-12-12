@@ -46,6 +46,8 @@ public:
 	// Initialize hp to 0, so that no hearts will be shown if server
 	// doesn't support health points
 	u16 hp = 0;
+	// Number of totems of undying used in this session (client-side counter).
+	u32 totem_pop_count = 0;
 	bool touching_ground = false;
 	// This oscillates so that the player jumps a bit above the surface
 	bool in_liquid = false;

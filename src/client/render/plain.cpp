@@ -54,6 +54,9 @@ void DrawHUD::run(PipelineContext &context)
 	if (context.show_hud)
 		context.hud->drawArmorHud();
 
+	if (context.show_hud)
+		context.hud->drawTotemCounter();
+
 	if (context.show_hud) {
 		context.client->getCamera()->drawNametags();
 	}

@@ -308,6 +308,10 @@ void set_default_settings()
 	settings->setDefault("armor_hud_position", "bottom_left");
 	// Layout of the icons: vertical or horizontal
 	settings->setDefault("armor_hud_orientation", "vertical");
+	// Totem counter (client-side, reads the local player's inventory)
+	settings->setDefault("totem_counter_enabled", "true");
+	// Position: same values as armor_hud_position
+	settings->setDefault("totem_counter_position", "right_of_hotbar");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

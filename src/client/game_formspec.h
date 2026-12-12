@@ -41,6 +41,8 @@ struct GameFormSpec
 	void showPauseMenu();
 	// Shows the settings of the client-side armor HUD.
 	void showArmorHudFormspec();
+	// Shows the settings of the client-side totem counter.
+	void showTotemCounterFormspec();
 
 	void update();
 	void disableDebugView();

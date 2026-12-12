@@ -7,6 +7,7 @@
 #include "drawItemStack.h"
 #include "client/client.h"
 #include "client/renderingengine.h"
+#include "client/totem_counter.h"
 #include <IVideoDriver.h>
 
 GUIInventoryList::GUIInventoryList(gui::IGUIEnvironment *env,
@@ -119,6 +120,9 @@ void GUIInventoryList::draw()
 	};
 	std::vector<StackToDraw> stacks;
 	stacks.reserve(list_size);
+	// Slots holding a totem of undying are highlighted after the slots are
+	// drawn, so the highlight is a solid color on top of the slot background.
+	std::vector<core::rect<s32>> totem_rects;
 
 	core::rect<s32> imgrect(0, 0, m_slot_size.X, m_slot_size.Y);
 	imgrect += AbsoluteRect.UpperLeftCorner;
@@ -139,6 +143,9 @@ void GUIInventoryList::draw()
 
 		bool selected = item_i == selected_index;
 		bool hovering = item_i == m_hovered_i;
+		const ItemStack &item = ilist->getItem(item_i);
+		if (totem_counter::isTotemItem(item.name))
+			totem_rects.push_back(rect_clip);
 
 		if (hovering && m_options.slotbgimg_h) {
 			// the hovered slot
@@ -163,7 +170,6 @@ void GUIInventoryList::draw()
 			add_rectangle(false, m_options.slotbordercolor, rect_border);
 		}
 
-		const ItemStack &item = ilist->getItem(item_i);
 		if (item.empty())
 			continue;
 
@@ -225,6 +231,23 @@ void GUIInventoryList::draw()
 		indices_2.data(), indices_2.size() / 2,
 		video::EVT_STANDARD, scene::EPT_LINES, video::EIT_16BIT
 	);
+
+	// Highlight the slots that hold a totem of undying
+	for (const core::rect<s32> &rect : totem_rects) {
+		driver->draw2DRectangle(video::SColor(150, 200, 25, 25), rect);
+		// One pixel red border, since draw2DRectangleOutline() is not available.
+		const video::SColor border(255, 255, 70, 70);
+		driver->draw2DRectangle(border, core::rect<s32>(rect.UpperLeftCorner,
+				core::dimension2di(rect.getWidth(), 1)));
+		driver->draw2DRectangle(border, core::rect<s32>(
+				v2s32(rect.UpperLeftCorner.X, rect.LowerRightCorner.Y - 1),
+				core::dimension2di(rect.getWidth(), 1)));
+		driver->draw2DRectangle(border, core::rect<s32>(rect.UpperLeftCorner,
+				core::dimension2di(1, rect.getHeight())));
+		driver->draw2DRectangle(border, core::rect<s32>(
+				v2s32(rect.LowerRightCorner.X - 1, rect.UpperLeftCorner.Y),
+				core::dimension2di(1, rect.getHeight())));
+	}
 
 	// Draw items
 	for (const StackToDraw &stack : stacks) {

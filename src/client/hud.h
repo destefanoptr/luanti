@@ -101,6 +101,9 @@ public:
 	// Draws the durability of the armor pieces equipped by the local player.
 	void drawArmorHud();
 
+	// Draws the client-side totem counter (totems carried + totem pops).
+	void drawTotemCounter();
+
 private:
 	bool calculateScreenPos(const v3s16 &camera_offset, HudElement *e, v2s32 *pos);
 	void drawStatbar(v2s32 pos, u16 corner, u16 drawdir,

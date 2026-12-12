@@ -149,6 +149,17 @@ static void applyChoice(const StringMap &fields, const std::string &key,
 	}
 }
 
+static std::string joinLabels(const std::vector<std::string> &labels)
+{
+	std::string result;
+	for (const auto &label : labels) {
+		if (!result.empty())
+			result += ",";
+		result += label;
+	}
+	return result;
+}
+
 struct ArmorHudFormspecHandler : public TextDest
 {
 	ArmorHudFormspecHandler()
@@ -185,6 +196,36 @@ private:
 	std::optional<bool> m_enabled;
 };
 
+struct TotemCounterFormspecHandler : public TextDest
+{
+	TotemCounterFormspecHandler()
+	{
+		m_formname = "MT_TOTEM_COUNTER";
+	}
+
+	void gotText(const StringMap &fields)
+	{
+		// A checkbox value is only included in the fields when the checkbox is
+		// toggled, so remember it until the Save button is pressed.
+		auto enabled_it = fields.find("totem_counter_enabled");
+		if (enabled_it != fields.end())
+			m_enabled = enabled_it->second == "true";
+
+		if (fields.find("btn_totem_counter_save") == fields.end())
+			return;
+
+		if (m_enabled.has_value())
+			g_settings->setBool("totem_counter_enabled", *m_enabled);
+
+		applyChoice(fields, "totem_counter_position", armorHudPositionLabels(),
+				ARMOR_HUD_POSITION_VALUES, std::size(ARMOR_HUD_POSITION_VALUES));
+	}
+
+private:
+	// Checkbox state from the last toggle, if the player touched it.
+	std::optional<bool> m_enabled;
+};
+
 struct HardcodedPauseFormspecHandler : public TextDest
 {
 	HardcodedPauseFormspecHandler()
@@ -209,6 +250,11 @@ struct HardcodedPauseFormspecHandler : public TextDest
 
 		if (fields.find("btn_armor_hud") != fields.end()) {
 			g_gamecallback->openArmorHudSettings();
+			return;
+		}
+
+		if (fields.find("btn_totem_counter") != fields.end()) {
+			g_gamecallback->openTotemCounterSettings();
 			return;
 		}
 
@@ -498,8 +544,10 @@ void GameFormSpec::showPauseMenu()
 
 	auto simple_singleplayer_mode = m_client->m_simple_singleplayer_mode;
 
-	const float button_height = 0.7f;
-	const float spacing = 0.28f;
+	// The buttons must fit in the fixed 7.275 units tall menu, so the spacing
+	// was reduced to make room for the HUD settings buttons.
+	const float button_height = 0.65f;
+	const float spacing = 0.2f;
 	float ypos = simple_singleplayer_mode ? 1.05f : 0.325f;
 	std::ostringstream os;
 
@@ -528,6 +576,10 @@ void GameFormSpec::showPauseMenu()
 	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_armor_hud;"
 		// TRANSLATORS: Pause menu button, opens the armor HUD settings
 		<< strgettext("Armor HUD") << "]";
+
+	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_totem_counter;"
+		// TRANSLATORS: Pause menu button, opens the totem counter settings
+		<< strgettext("Totem Counter") << "]";
 
 #ifndef __ANDROID__
 #if USE_SOUND
@@ -627,16 +679,6 @@ void GameFormSpec::showArmorHudFormspec()
 	if (orientation_sel < 0)
 		orientation_sel = 0; // Vertical
 
-	auto join = [] (const std::vector<std::string> &labels) {
-		std::string result;
-		for (const auto &label : labels) {
-			if (!result.empty())
-				result += ",";
-			result += label;
-		}
-		return result;
-	};
-
 	std::ostringstream os;
 	os << "formspec_version[2]";
 	os << "size[8.5,5.0,true]";
@@ -649,15 +691,15 @@ void GameFormSpec::showArmorHudFormspec()
 	// TRANSLATORS: Armor HUD settings, how durability is displayed
 	os << "label[0.4,1.45;" << strgettext("Durability display") << "]";
 	os << "dropdown[0.4,1.65;3.7;armor_hud_durability;"
-		<< join(durability_labels) << ";" << (durability_sel + 1) << "]";
+		<< joinLabels(durability_labels) << ";" << (durability_sel + 1) << "]";
 	// TRANSLATORS: Armor HUD settings, where the armor icons are drawn
 	os << "label[4.5,1.45;" << strgettext("Position") << "]";
 	os << "dropdown[4.5,1.65;3.6;armor_hud_position;"
-		<< join(position_labels) << ";" << (position_sel + 1) << "]";
+		<< joinLabels(position_labels) << ";" << (position_sel + 1) << "]";
 	// TRANSLATORS: Armor HUD settings, arrangement of the armor icons
 	os << "label[0.4,2.95;" << strgettext("Layout") << "]";
 	os << "dropdown[0.4,3.2;3.7;armor_hud_orientation;"
-		<< join(orientation_labels) << ";" << (orientation_sel + 1) << "]";
+		<< joinLabels(orientation_labels) << ";" << (orientation_sel + 1) << "]";
 	// TRANSLATORS: Armor HUD settings, save button
 	os << "button_exit[0.4,4.1;2.4,0.8;btn_armor_hud_save;" << strgettext("Save") << "]";
 	// TRANSLATORS: Armor HUD settings, cancel button
@@ -671,6 +713,44 @@ void GameFormSpec::showArmorHudFormspec()
 			m_client->getSoundManager());
 	m_formspec->setName("MT_ARMOR_HUD");
 	m_formspec->setFocus("btn_armor_hud_save");
+	m_formspec->doPause = true;
+}
+
+void GameFormSpec::showTotemCounterFormspec()
+{
+	const auto position_labels = armorHudPositionLabels();
+
+	int position_sel = findChoice(g_settings->get("totem_counter_position"),
+			ARMOR_HUD_POSITION_VALUES, std::size(ARMOR_HUD_POSITION_VALUES));
+	if (position_sel < 0)
+		position_sel = 2; // Right of hotbar, also the fallback in Hud::drawTotemCounter()
+
+	std::ostringstream os;
+	os << "formspec_version[2]";
+	os << "size[7.0,3.6,true]";
+	// TRANSLATORS: Title of the totem counter settings menu
+	os << "label[0.4,0.25;" << strgettext("Totem Counter") << "]";
+	os << "checkbox[0.4,0.8;totem_counter_enabled;"
+		// TRANSLATORS: Totem counter settings, show or hide the counter HUD
+		<< strgettext("Show totem counter") << ";"
+		<< (g_settings->getBool("totem_counter_enabled") ? "true" : "false") << "]";
+	// TRANSLATORS: Totem counter settings, where the counter is drawn
+	os << "label[0.4,1.55;" << strgettext("Position") << "]";
+	os << "dropdown[0.4,1.8;3.7;totem_counter_position;"
+		<< joinLabels(position_labels) << ";" << (position_sel + 1) << "]";
+	// TRANSLATORS: Totem counter settings, save button
+	os << "button_exit[0.4,2.65;2.4,0.8;btn_totem_counter_save;" << strgettext("Save") << "]";
+	// TRANSLATORS: Totem counter settings, cancel button
+	os << "button_exit[3.0,2.65;2.4,0.8;btn_totem_counter_cancel;" << strgettext("Cancel") << "]";
+
+	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
+	TotemCounterFormspecHandler *txt_dst = new TotemCounterFormspecHandler();
+
+	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+			fs_src, txt_dst, m_client->getFormspecPrepend(),
+			m_client->getSoundManager());
+	m_formspec->setName("MT_TOTEM_COUNTER");
+	m_formspec->setFocus("btn_totem_counter_save");
 	m_formspec->doPause = true;
 }
 
@@ -752,6 +832,11 @@ bool GameFormSpec::handleCallbacks()
 	if (g_gamecallback->armor_hud_requested) {
 		showArmorHudFormspec();
 		g_gamecallback->armor_hud_requested = false;
+	}
+
+	if (g_gamecallback->totem_counter_requested) {
+		showTotemCounterFormspec();
+		g_gamecallback->totem_counter_requested = false;
 	}
 
 	if (g_gamecallback->changepassword_requested) {
