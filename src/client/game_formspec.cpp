@@ -194,6 +194,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 
 	void gotText(const StringMap &fields)
 	{
+		// Toggling the checkbox only sends this field, the menu stays open and
+		// the checkbox keeps its new state on its own.
+		auto zoom_it = fields.find("zoom_unrestricted");
+		if (zoom_it != fields.end()) {
+			g_settings->setBool("zoom_unrestricted", zoom_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -541,7 +549,7 @@ void GameFormSpec::showPauseMenu()
 	if (!control_text.empty()) {
 		os << "textarea[9.25,0.8;4.625,6.1;;" << control_text << ";]";
 	}
-	os << "textarea[0.375,0.8;4.625,6.075;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
+	os << "textarea[0.375,0.8;4.625,5.25;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
 
 	const std::string &address = m_client->getAddressName();
@@ -579,6 +587,12 @@ void GameFormSpec::showPauseMenu()
 		}
 	}
 	os << ";]";
+
+	// TRANSLATORS: Pause menu checkbox, allows using the zoom key even if the
+	// game or a mod disabled zoom. Zoom is only active while the key is held.
+	os << "checkbox[0.375,6.15;zoom_unrestricted;"
+		<< strgettext("Unrestricted zoom (hold Z)") << ";"
+		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *

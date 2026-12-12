@@ -260,6 +260,9 @@ private:
 	std::vector<Nametag*> m_nametags;
 	bool m_show_nametag_backgrounds;
 
+	// Ignore the zoom restrictions set by the game or mods
+	bool m_cache_zoom_unrestricted;
+
 	// Last known light color of the player
 	video::SColor m_player_light_color;
 };

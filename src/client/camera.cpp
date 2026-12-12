@@ -37,8 +37,13 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 
 static const char *setting_names[] = {
 	"view_bobbing_amount", "fov", "arm_inertia",
-	"show_nametag_backgrounds",
+	"show_nametag_backgrounds", "zoom_unrestricted",
 };
+
+// Zoom FOV (in degrees) used when the game or a mod disabled zoom but the
+// player enabled unrestricted zoom. This matches the default zoom_fov of the
+// player object.
+static constexpr f32 UNRESTRICTED_ZOOM_FOV = 15.0f;
 
 Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *rendering_engine):
 	m_draw_control(draw_control),
@@ -87,6 +92,7 @@ void Camera::readSettings()
 	m_cache_fov                 = g_settings->getFloat("fov", 45.0f, 160.0f);
 	m_arm_inertia               = g_settings->getBool("arm_inertia");
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
+	m_cache_zoom_unrestricted   = g_settings->getBool("zoom_unrestricted");
 }
 
 Camera::~Camera()
@@ -482,15 +488,24 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 			m_fov_transition_active = false;
 			m_curr_fov_degrees = m_target_fov_degrees;
 		}
-	} else if (m_server_sent_fov) {
-		// Instantaneous FOV change
-		m_curr_fov_degrees = m_target_fov_degrees;
-	} else if (player->getPlayerControl().zoom && player->getZoomFOV() > 0.001f) {
-		// Player requests zoom, apply zoom FOV
-		m_curr_fov_degrees = player->getZoomFOV();
 	} else {
-		// Set to client's selected FOV
-		m_curr_fov_degrees = m_cache_fov;
+		// A zoom FOV of 0 means that the game or a mod disabled zoom
+		f32 zoom_fov = player->getZoomFOV();
+		if (m_cache_zoom_unrestricted && zoom_fov < 0.001f)
+			zoom_fov = UNRESTRICTED_ZOOM_FOV;
+
+		const bool zooming = player->getPlayerControl().zoom && zoom_fov > 0.001f;
+
+		if (zooming && (m_cache_zoom_unrestricted || !m_server_sent_fov)) {
+			// Player requests zoom, apply zoom FOV
+			m_curr_fov_degrees = zoom_fov;
+		} else if (m_server_sent_fov) {
+			// Instantaneous FOV change
+			m_curr_fov_degrees = m_target_fov_degrees;
+		} else {
+			// Set to client's selected FOV
+			m_curr_fov_degrees = m_cache_fov;
+		}
 	}
 	m_curr_fov_degrees = rangelim(m_curr_fov_degrees, 1.0f, 160.0f);
 

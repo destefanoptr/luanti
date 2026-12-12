@@ -317,6 +317,8 @@ void set_default_settings()
 	settings->setDefault("arm_inertia", "true");
 	settings->setDefault("hurt_flash_enabled", "true");
 	settings->setDefault("show_nametag_backgrounds", "true");
+	// Allow zooming with the zoom key even if the game or a mod disabled it
+	settings->setDefault("zoom_unrestricted", "false");
 	settings->setDefault("show_block_bounds_radius_near", "4");
 	settings->setDefault("transparency_sorting_group_by_buffers", "true");
 	settings->setDefault("transparency_sorting_distance", "16");
