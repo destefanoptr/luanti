@@ -165,6 +165,7 @@ void set_default_settings()
 	settings->setDefault("keymap_decrease_volume", "");
 	settings->setDefault("keymap_cinematic", "");
 	settings->setDefault("keymap_toggle_block_bounds", "");
+	settings->setDefault("block_speed_shortcut", "");
 	settings->setDefault("keymap_toggle_hud", "SYSTEM_SCANCODE_58"); // KEY_F1
 	settings->setDefault("keymap_toggle_chat", "SYSTEM_SCANCODE_59"); // KEY_F2
 	settings->setDefault("keymap_toggle_fog", "SYSTEM_SCANCODE_60"); // KEY_F3
@@ -392,6 +393,8 @@ void set_default_settings()
 	settings->setDefault("keyboard_camera_speed", "170.0");
 	settings->setDefault("repeat_place_time", "0.25");
 	settings->setDefault("repeat_dig_time", "0.0");
+	settings->setDefault("block_speed_interval_1", "0.16");
+	settings->setDefault("block_speed_interval_2", "0.03");
 	settings->setDefault("safe_dig_and_place", "false");
 	settings->setDefault("random_input", "false");
 	settings->setDefault("aux1_descends", "false");

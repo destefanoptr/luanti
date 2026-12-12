@@ -383,6 +383,7 @@ Game::Game() :
 		"repeat_place_time", "repeat_dig_time", "noclip", "free_move", "fog_start",
 		"cinematic", "cinematic_camera_smoothing", "camera_smoothing", "invert_mouse",
 		"enable_hotbar_mouse_wheel", "invert_hotbar_mouse_wheel", "pause_on_lost_focus",
+		"block_speed_shortcut", "block_speed_interval_1", "block_speed_interval_2",
 	};
 	for (auto s : settings)
 		g_settings->registerChangedCallback(s, &settingChangedCallback, this);
@@ -1517,6 +1518,8 @@ void Game::processKeyInput()
 		toggleFullViewRange();
 	} else if (wasKeyDown(KeyType::ZOOM)) {
 		checkZoomEnabled();
+	} else if (wasKeyDown(KeyType::BLOCK_SPEED_SHORTCUT)) {
+		toggleBlockSpeedShortcut();
 	} else if (wasKeyDown(KeyType::QUICKTUNE_NEXT)) {
 		quicktune->next();
 	} else if (wasKeyDown(KeyType::QUICKTUNE_PREV)) {
@@ -1750,6 +1753,17 @@ void Game::toggleBlockBounds()
 		default:
 			break;
 	}
+}
+
+void Game::toggleBlockSpeedShortcut()
+{
+	if (!m_block_speed_shortcut_bound)
+		return;
+
+	m_cache_block_speed_fast = !m_cache_block_speed_fast;
+	f32 interval = m_cache_block_speed_fast ? m_block_speed_interval_2 : m_block_speed_interval_1;
+	std::wstring msg = fwgettext("Block repetition interval: %.2f s", interval);
+	m_game_ui->showStatusText(msg);
 }
 
 // Autoforward by toggling continuous forward.
@@ -2954,7 +2968,7 @@ void Game::handlePointingAtNode(const PointedThing &pointed,
 	}
 
 	if ((wasKeyPressed(KeyType::PLACE) ||
-			runData.repeat_place_timer >= m_repeat_place_time) &&
+			runData.repeat_place_timer >= getRepeatPlaceTime()) &&
 			client->checkPrivilege("interact")) {
 		runData.repeat_place_timer = 0;
 		infostream << "Place button pressed while looking at ground" << std::endl;
@@ -3238,7 +3252,7 @@ void Game::handlePointingAtObject(const PointedThing &pointed, const ItemStack &
 		if (do_punch) {
 			infostream << "Punched object" << std::endl;
 			runData.punching = true;
-			runData.nodig_delay_timer = std::max(0.15f, m_repeat_dig_time);
+			runData.nodig_delay_timer = std::max(0.15f, getRepeatDigTime());
 		}
 
 		if (do_punch_damage) {
@@ -3356,7 +3370,7 @@ void Game::handleDigging(const PointedThing &pointed, const v3s16 &nodepos,
 		// (dig_time_complete + nodig_delay_timer) is at least the
 		// value of the repeat_dig_time setting.
 		runData.nodig_delay_timer = std::max(runData.nodig_delay_timer,
-				m_repeat_dig_time - runData.dig_time_complete);
+				getRepeatDigTime() - runData.dig_time_complete);
 
 		if (client->modsLoaded() &&
 				client->getScript()->on_dignode(nodepos, n)) {
@@ -3749,6 +3763,9 @@ void Game::readSettings()
 	m_cache_mouse_sensitivity            = g_settings->getFloat("mouse_sensitivity", 0.001f, 10.0f);
 	m_repeat_place_time                  = g_settings->getFloat("repeat_place_time", 0.01f, 2.0f);
 	m_repeat_dig_time                    = g_settings->getFloat("repeat_dig_time", 0.0f, 2.0f);
+	m_block_speed_interval_1             = g_settings->getFloat("block_speed_interval_1", 0.0f, 2.0f);
+	m_block_speed_interval_2             = g_settings->getFloat("block_speed_interval_2", 0.0f, 2.0f);
+	m_block_speed_shortcut_bound         = !g_settings->get("block_speed_shortcut").empty();
 
 	m_cache_enable_noclip                = g_settings->getBool("noclip");
 	m_cache_enable_free_move             = g_settings->getBool("free_move");

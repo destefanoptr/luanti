@@ -16,7 +16,8 @@
 static const std::array input_settings = {
 	"keyboard_camera_speed",
 	"joystick_frustum_sensitivity",
-	"repeat_joystick_button_time"
+	"repeat_joystick_button_time",
+	"block_speed_shortcut"
 };
 
 InputHandler::InputHandler()
@@ -79,6 +80,7 @@ void MyEventReceiver::reloadKeybindings()
 			getKeySetting("keymap_decrease_viewing_range_min");
 	keybindings[KeyType::RANGESELECT] = getKeySetting("keymap_rangeselect");
 	keybindings[KeyType::ZOOM] = getKeySetting("keymap_zoom");
+	keybindings[KeyType::BLOCK_SPEED_SHORTCUT] = getKeySetting("block_speed_shortcut");
 
 	keybindings[KeyType::CAMERA_YAW_LEFT] = getKeySetting("keymap_camera_yaw_left");
 	keybindings[KeyType::CAMERA_YAW_RIGHT] = getKeySetting("keymap_camera_yaw_right");

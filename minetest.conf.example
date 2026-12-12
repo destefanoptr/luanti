@@ -64,6 +64,17 @@
 #    type: float min: 0 max: 2
 # repeat_dig_time = 0.0
 
+#    First block repetition interval in seconds. It replaces both
+#    "repeat_place_time" and "repeat_dig_time" while it is active.
+#    It is used only when the "block_speed_shortcut" key is set.
+#    type: float min: 0 max: 2
+# block_speed_interval_1 = 0.16
+
+#    Second block repetition interval in seconds. Press the
+#    "block_speed_shortcut" key to switch between this one and the first one.
+#    type: float min: 0 max: 2
+# block_speed_interval_2 = 0.03
+
 #    Automatically jump up single-node obstacles.
 #    type: bool
 # autojump = false
@@ -292,6 +303,12 @@
 #    See https://docs.luanti.org/for-players/controls/
 #    type: key
 # keymap_toggle_block_bounds =
+
+#    Key for switching between "block_speed_interval_1" and
+#    "block_speed_interval_2". When no key is set, the two intervals are unused.
+#    See https://docs.luanti.org/for-players/controls/
+#    type: key
+# block_speed_shortcut =
 
 #    Toggle camera mode
 #    See https://docs.luanti.org/for-players/controls/

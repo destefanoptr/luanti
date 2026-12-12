@@ -165,6 +165,7 @@ protected:
 	void toggleCinematic();
 	void toggleBlockBounds();
 	void toggleAutoforward();
+	void toggleBlockSpeedShortcut();
 
 	void toggleMinimap(bool shift_pressed);
 	void toggleFog();
@@ -229,6 +230,22 @@ protected:
 		if (sky->getFogDistance() < 0 || client->checkPrivilege("debug"))
 			return m_cache_enable_fog;
 		return true;
+	}
+
+	//! Repetition interval for placing, in seconds
+	inline f32 getRepeatPlaceTime() const
+	{
+		if (!m_block_speed_shortcut_bound)
+			return m_repeat_place_time;
+		return m_cache_block_speed_fast ? m_block_speed_interval_2 : m_block_speed_interval_1;
+	}
+
+	//! Repetition interval for digging, in seconds
+	inline f32 getRepeatDigTime() const
+	{
+		if (!m_block_speed_shortcut_bound)
+			return m_repeat_dig_time;
+		return m_cache_block_speed_fast ? m_block_speed_interval_2 : m_block_speed_interval_1;
 	}
 
 	static void settingChangedCallback(const std::string &setting_name, void *data);
@@ -373,6 +390,10 @@ private:
 	f32  m_cache_mouse_sensitivity;
 	f32  m_repeat_place_time;
 	f32  m_repeat_dig_time;
+	f32  m_block_speed_interval_1;
+	f32  m_block_speed_interval_2;
+	bool m_block_speed_shortcut_bound = false;
+	bool m_cache_block_speed_fast = false;
 	f32  m_cache_cam_smoothing;
 
 	bool m_invert_mouse;

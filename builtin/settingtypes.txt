@@ -154,6 +154,15 @@ repeat_place_time (Place repetition interval) float 0.25 0.01 2.0
 #    the dig button.
 repeat_dig_time (Minimum dig repetition interval) float 0.0 0.0 2.0
 
+#    First block repetition interval in seconds. It replaces both
+#    "repeat_place_time" and "repeat_dig_time" while it is active.
+#    It is used only when the "block_speed_shortcut" key is set.
+block_speed_interval_1 (Block repetition interval 1) float 0.16 0.0 2.0
+
+#    Second block repetition interval in seconds. Press the
+#    "block_speed_shortcut" key to switch between this one and the first one.
+block_speed_interval_2 (Block repetition interval 2) float 0.03 0.0 2.0
+
 #    Automatically jump up single-node obstacles.
 autojump (Automatic jumping) bool false
 
@@ -260,6 +269,10 @@ keymap_toggle_profiler (Toggle profiler) key SYSTEM_SCANCODE_63
 
 #    Key for toggling the display of mapblock boundaries.
 keymap_toggle_block_bounds (Toggle block bounds) key
+
+#    Key for switching between "block_speed_interval_1" and
+#    "block_speed_interval_2". When no key is set, the two intervals are unused.
+block_speed_shortcut (Switch block repetition interval) key
 
 keymap_camera_mode (Toggle camera mode) key SYSTEM_SCANCODE_6
 
