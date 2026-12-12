@@ -36,7 +36,7 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 #define WIELDMESH_AMPLITUDE_Y 10.0f
 
 static const char *setting_names[] = {
-	"view_bobbing_amount", "fov", "arm_inertia",
+	"view_bobbing_amount", "wielditem_bobbing", "fov", "arm_inertia",
 	"show_nametag_backgrounds", "zoom_unrestricted",
 };
 
@@ -87,6 +87,7 @@ void Camera::readSettings()
 	 *       a later release.
 	 */
 	m_cache_view_bobbing_amount = g_settings->getFloat("view_bobbing_amount", 0.0f, 7.9f);
+	m_wielditem_bobbing        = g_settings->getBool("wielditem_bobbing");
 	// 45 degrees is the lowest FOV that doesn't cause the server to treat this
 	// as a zoom FOV and load world beyond the set server limits.
 	m_cache_fov                 = g_settings->getFloat("fov", 45.0f, 160.0f);
@@ -555,7 +556,7 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 		quat_slerp.slerp(quat_begin, quat_end, std::sin(digfrac * M_PI));
 		quat_slerp.toEulerXYZ(wield_rotation);
 		wield_rotation *= core::RADTODEG;
-	} else {
+	} else if (m_wielditem_bobbing) {
 		f32 bobfrac = my_modf(m_view_bobbing_anim);
 		wield_position.X -= std::sin(bobfrac*M_PI*2.0) * 3.0;
 		wield_position.Y += std::sin(my_modf(bobfrac*2.0)*M_PI) * 3.0;

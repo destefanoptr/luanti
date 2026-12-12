@@ -667,6 +667,11 @@
 #    type: float min: 0 max: 7.9
 # view_bobbing_amount = 1.0
 
+#    Enable bobbing of the hand and the wielded item in first person view.
+#    When disabled, the hand and the item stay still while walking.
+#    type: bool
+# wielditem_bobbing = true
+
 ### Damage
 
 #    Flashing of the screen when taking damage.

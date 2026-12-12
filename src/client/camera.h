@@ -258,6 +258,8 @@ private:
 	CameraMode m_camera_mode;
 
 	f32 m_cache_view_bobbing_amount;
+	// Bobbing of the hand and the wielded item in first person view
+	bool m_wielditem_bobbing;
 	bool m_arm_inertia;
 
 	std::vector<Nametag*> m_nametags;

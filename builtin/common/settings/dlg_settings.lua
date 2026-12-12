@@ -134,6 +134,7 @@ local function load()
 			{ heading = fgettext_ne("Movement") },
 			"arm_inertia",
 			"view_bobbing_amount",
+			"wielditem_bobbing",
 			{ heading = fgettext_ne("Damage") },
 			"hurt_flash_enabled"
 		},

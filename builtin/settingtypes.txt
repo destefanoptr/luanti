@@ -538,6 +538,10 @@ arm_inertia (Arm inertia) bool true
 #    For example: 0 for no view bobbing; 1.0 for normal; 2.0 for double.
 view_bobbing_amount (View bobbing factor) float 1.0 0.0 7.9
 
+#    Enable bobbing of the hand and the wielded item in first person view.
+#    When disabled, the hand and the item stay still while walking.
+wielditem_bobbing (Hand and item bobbing) bool true
+
 [**Damage]
 
 #    Flashing of the screen when taking damage.
