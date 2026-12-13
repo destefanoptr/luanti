@@ -317,6 +317,9 @@ void set_default_settings()
 	// Shield status tags next to the nametags of the other players (client-side,
 	// reads the shield entities that Mineclonia attaches to the players)
 	settings->setDefault("shield_status_enabled", "true");
+	// Hidden hunger saturation drawn behind the Mineclonia hunger bar
+	// (client-side, see Hud::drawSaturationOverlay)
+	settings->setDefault("saturation_hud_enabled", "true");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

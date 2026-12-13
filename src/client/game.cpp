@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include "client/gameui.h"
 #include "client/inputhandler.h"
 #include "client/texturepaths.h"
@@ -35,7 +36,10 @@
 #include "porting.h"
 #include "profiler.h"
 #include "raycast.h"
+#include "remoteplayer.h"
 #include "server.h"
+#include "server/player_sao.h"
+#include "serverenvironment.h"
 #include "settings.h"
 #include "shader.h"
 #include "sound_maker.h"
@@ -2124,6 +2128,35 @@ void Game::updatePauseState()
 }
 
 
+// Mineclonia keeps saturation server-side. When this client hosts the server
+// (singleplayer or "host game") we can read it directly. On remote servers the
+// value comes from the mcl_player mod channel instead (see
+// Client::handleCommand_ModChannelMsg).
+void Game::updateLocalPlayerSaturation()
+{
+	LocalPlayer *player = client ? client->getEnv().getLocalPlayer() : nullptr;
+	if (!player || !server)
+		return;
+
+	if (!g_settings->getBool("saturation_hud_enabled")) {
+		player->saturation = -1.0f;
+		return;
+	}
+
+	RemotePlayer *rplayer = server->getEnv().getPlayer(player->getName());
+	PlayerSAO *sao = rplayer ? rplayer->getPlayerSAO() : nullptr;
+	if (!sao) {
+		player->saturation = -1.0f;
+		return;
+	}
+
+	const std::string &value = sao->getMeta().getString("mcl_hunger:saturation");
+	char *end = nullptr;
+	const float saturation = std::strtof(value.c_str(), &end);
+	player->saturation = (end && *end == '\0') ?
+			std::max(0.0f, saturation) : -1.0f;
+}
+
 inline void Game::step(f32 dtime)
 {
 	ZoneScoped;
@@ -2151,6 +2184,8 @@ inline void Game::step(f32 dtime)
 
 	if (!m_is_paused)
 		client->step(dtime);
+
+	updateLocalPlayerSaturation();
 }
 
 static void pauseNodeAnimation(PausedNodesList &paused, scene::ISceneNode *node) {

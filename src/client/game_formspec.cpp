@@ -356,6 +356,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for the yellow saturation squares behind the hunger bar.
+		auto saturation_it = fields.find("saturation_hud_enabled");
+		if (saturation_it != fields.end()) {
+			g_settings->setBool("saturation_hud_enabled",
+					saturation_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -764,15 +772,21 @@ void GameFormSpec::showPauseMenu()
 
 	// TRANSLATORS: Pause menu checkbox, allows using the zoom key even if the
 	// game or a mod disabled zoom. Zoom is only active while the key is held.
-	os << "checkbox[0.375,6.15;zoom_unrestricted;"
+	os << "checkbox[0.375,6.0;zoom_unrestricted;"
 		<< strgettext("Unrestricted zoom (hold Z)") << ";"
 		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the shield status tags
 	// that are drawn next to the names of the other players.
-	os << "checkbox[0.375,6.6;shield_status_enabled;"
+	os << "checkbox[0.375,6.4;shield_status_enabled;"
 		<< strgettext("Shield statuses") << ";"
 		<< (g_settings->getBool("shield_status_enabled") ? "true" : "false") << "]";
+
+	// TRANSLATORS: Pause menu checkbox, shows or hides the yellow squares that
+	// display the hidden hunger saturation behind the hunger bar.
+	os << "checkbox[0.375,6.8;saturation_hud_enabled;"
+		<< strgettext("Show saturation") << ";"
+		<< (g_settings->getBool("saturation_hud_enabled") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *

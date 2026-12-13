@@ -35,6 +35,15 @@
 #define OBJECT_CROSSHAIR_LINE_SIZE 8
 #define CROSSHAIR_LINE_SIZE 10
 
+// Mineclonia (through hudbars) names the hunger statbar textures "hbhunger_*".
+static bool isMinecloniaHungerBar(const HudElement *e)
+{
+	if (e->type != HUD_ELEM_STATBAR)
+		return false;
+	return e->text.find("hbhunger") != std::string::npos ||
+			e->text2.find("hbhunger") != std::string::npos;
+}
+
 static void setting_changed_callback(const std::string &name, void *data)
 {
 	static_cast<Hud*>(data)->readScalingSetting();
@@ -444,6 +453,10 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable)
 				break; }
 			case HUD_ELEM_STATBAR: {
 				v2s32 offs(e->offset.X, e->offset.Y);
+				// Draw the saturation before the hunger icons, so the yellow
+				// squares stay behind them.
+				if (isMinecloniaHungerBar(e))
+					drawSaturationOverlay(e);
 				drawStatbar(pos, HUD_CORNER_UPPER, e->dir, e->text, e->text2,
 					e->number, e->item, offs, e->size);
 				break; }
@@ -853,12 +866,106 @@ void Hud::drawStatbar(v2s32 pos, u16 corner, u16 drawdir,
 			p += steppos;
 		}
 
-		if (maxcount % 2 == 1) {
+				if (maxcount % 2 == 1) {
 			draw2DImageFilterScaled(driver, stat_texture_bg,
-				dsthalfrect + p, srchalfrect, NULL, colors, true);
+					dsthalfrect + p, srchalfrect, NULL, colors, true);
 		}
 	}
 }
+
+// Draws the saturation that Mineclonia keeps hidden. One saturation point is
+// one half of a hunger icon, exactly like the AppleSkin mod of Minecraft.
+void Hud::drawSaturationOverlay(const HudElement *e)
+{
+	if (!g_settings->getBool("saturation_hud_enabled"))
+		return;
+	if (!player || player->saturation < 0.0f)
+		return;
+
+	video::ITexture *texture = tsrc->getTexture(e->text);
+	if (!texture)
+		return;
+
+	// Same geometry as drawStatbar().
+	core::dimension2di srcd(texture->getOriginalSize());
+	core::dimension2di dstd;
+	if (e->size == v2f()) {
+		dstd = srcd;
+		dstd.Height *= m_scale_factor;
+		dstd.Width  *= m_scale_factor;
+	} else {
+		dstd.Height = e->size.Y * m_scale_factor;
+		dstd.Width  = e->size.X * m_scale_factor;
+	}
+	if (dstd.Width <= 0 || dstd.Height <= 0)
+		return;
+
+	const v2s32 pos(
+			floor(e->pos.X * (float)m_screensize.X + 0.5),
+			floor(e->pos.Y * (float)m_screensize.Y + 0.5));
+	v2s32 p = pos + v2s32(e->offset.X * m_scale_factor,
+			e->offset.Y * m_scale_factor);
+	// Nudge the overlay a little to the left (the statbar itself stays put).
+	p.X -= std::max<s32>(1, (s32)std::round(4.0f * m_scale_factor));
+
+	// Number of half-icons to fill. Round to the nearest half icon.
+	const s32 max_units = e->item > 0 ? (s32)e->item : 20;
+	const s32 units = std::min<s32>(
+			(s32)std::floor(player->saturation + 0.5f), max_units);
+	if (units <= 0)
+		return;
+
+	const bool horizontal = e->dir == HUD_DIR_LEFT_RIGHT ||
+			e->dir == HUD_DIR_RIGHT_LEFT;
+	const s32 half = horizontal ? dstd.Width / 2 : dstd.Height / 2;
+	if (half <= 0)
+		return;
+
+	// Rectangle of the half-icon at the given index, in draw order.
+	auto half_rect = [&] (s32 index) -> core::rect<s32> {
+		if (horizontal) {
+			s32 x = e->dir == HUD_DIR_RIGHT_LEFT ?
+					p.X + dstd.Width - (index + 1) * half :
+					p.X + index * half;
+			return core::rect<s32>(x, p.Y, x + half, p.Y + dstd.Height);
+		}
+		s32 y = e->dir == HUD_DIR_BOTTOM_TOP ?
+				p.Y + dstd.Height - (index + 1) * half :
+				p.Y + index * half;
+		return core::rect<s32>(p.X, y, p.X + dstd.Width, y + half);
+	};
+
+	auto unite = [] (const core::rect<s32> &a, const core::rect<s32> &b) {
+		return core::rect<s32>(
+				std::min(a.UpperLeftCorner.X, b.UpperLeftCorner.X),
+				std::min(a.UpperLeftCorner.Y, b.UpperLeftCorner.Y),
+				std::max(a.LowerRightCorner.X, b.LowerRightCorner.X),
+				std::max(a.LowerRightCorner.Y, b.LowerRightCorner.Y));
+	};
+
+	// Dark border and yellow fill, so the squares stand out on any background.
+	auto draw_cell = [&] (const core::rect<s32> &cell) {
+		core::rect<s32> outer = cell;
+		outer.UpperLeftCorner -= v2s32(1, 1);
+		outer.LowerRightCorner += v2s32(1, 1);
+		driver->draw2DRectangle(video::SColor(200, 45, 32, 0), outer);
+
+		core::rect<s32> inner = cell;
+		inner.UpperLeftCorner += v2s32(1, 1);
+		inner.LowerRightCorner -= v2s32(1, 1);
+		if (inner.getWidth() <= 0 || inner.getHeight() <= 0)
+			return;
+		driver->draw2DRectangle(video::SColor(255, 255, 215, 40), inner);
+	};
+
+	// Full squares first, then one half square if the value is odd.
+	const s32 full = units / 2;
+	for (s32 i = 0; i < full; i++)
+		draw_cell(unite(half_rect(i * 2), half_rect(i * 2 + 1)));
+	if (units % 2 == 1)
+		draw_cell(half_rect(full * 2));
+}
+
 // Returns the screen rectangle covered by the hotbar. Used to anchor the armor
 // HUD next to the hotbar.
 static core::rect<s32> getHotbarScreenRect(LocalPlayer *player,

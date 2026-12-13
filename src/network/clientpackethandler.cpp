@@ -40,6 +40,7 @@
 #include "particles.h"
 #include <memory>
 #include <sstream>
+#include <json/json.h>
 
 const char *accessDeniedStrings[SERVER_ACCESSDENIED_MAX] = {
 	N_("Invalid password"),
@@ -1800,6 +1801,23 @@ void Client::handleCommand_ModChannelMsg(NetworkPacket *pkt)
 		verbosestream << "Server sent us messages on unregistered channel "
 			<< channel_name << ", ignoring." << std::endl;
 		return;
+	}
+
+	// Mineclonia sends the hidden hunger saturation on the per-player
+	// mcl_player channel (CLIENTBOUND_PLAYER_VITALS, 'AR' + JSON). Read it
+	// here so the client HUD can show it like the AppleSkin mod.
+	LocalPlayer *player = m_env.getLocalPlayer();
+	if (player && channel_name == "mcl_player:" + player->getName() &&
+			channel_msg.size() > 2 && channel_msg.compare(0, 2, "AR") == 0) {
+		Json::CharReaderBuilder builder;
+		std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+		Json::Value root;
+		std::string errors;
+		const char *begin = channel_msg.data() + 2;
+		const char *end = channel_msg.data() + channel_msg.size();
+		if (reader->parse(begin, end, &root, &errors) && root.isObject() &&
+				root["saturation"].isNumeric())
+			player->saturation = root["saturation"].asFloat();
 	}
 
 	if (modsLoaded())

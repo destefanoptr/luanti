@@ -48,6 +48,10 @@ public:
 	u16 hp = 0;
 	// Number of totems of undying used in this session (client-side counter).
 	u32 totem_pop_count = 0;
+	// Hidden hunger saturation of the local player, sent by Mineclonia either
+	// by the in-process server or over the mcl_player mod channel.
+	// Negative means "unknown", in which case no saturation HUD is drawn.
+	float saturation = -1.0f;
 	bool touching_ground = false;
 	// This oscillates so that the player jumps a bit above the surface
 	bool in_liquid = false;

@@ -114,6 +114,10 @@ private:
 			const std::string &texture, const std::string& bgtexture,
 			s32 count, s32 maxcount, v2s32 offset, v2f size = v2f());
 
+	// Draws the hidden Mineclonia saturation as yellow squares behind the
+	// hunger statbar (like the AppleSkin mod).
+	void drawSaturationOverlay(const HudElement *e);
+
 	void drawItems(v2s32 screen_pos, v2s32 screen_offset, s32 itemcount, v2f alignment,
 			s32 inv_offset, InventoryList *mainlist, u16 selectitem,
 			u16 direction, bool is_hotbar, const std::string &background_image = "");
