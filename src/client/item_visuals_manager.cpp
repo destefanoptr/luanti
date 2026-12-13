@@ -72,12 +72,12 @@ ItemVisualsManager::ItemVisuals *ItemVisualsManager::createItemVisuals( const It
 	// Create inventory image textures
 	int frame_length = 0;
 	iv->frames_normal = createAnimationFrames(tsrc, inventory_image.name,
-			inventory_image.animation, frame_length);
+			inventory_image.animation, frame_length, def.name);
 	iv->inventory_normal = AnimationInfo(&iv->frames_normal, frame_length);
 
 	// Create inventory overlay textures
 	iv->frames_overlay = createAnimationFrames(tsrc, inventory_overlay.name,
-			inventory_overlay.animation, frame_length);
+			inventory_overlay.animation, frame_length, def.name);
 	iv->inventory_overlay = AnimationInfo(&iv->frames_overlay, frame_length);
 
 	createItemMesh(client, def,

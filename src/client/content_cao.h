@@ -172,6 +172,12 @@ private:
 	std::string m_current_texture_modifier = "";
 	float m_step_distance_counter = 0.0f;
 
+	// Client-side fuse countdown for primed Mineclonia TNT ("mcl_tnt:tnt").
+	// The server does not send the Lua entity's timer, so the countdown starts
+	// when this client first sees the entity.
+	bool m_is_tnt = false;
+	f32 m_tnt_fuse = 0.0f;
+
 	bool visualExpiryRequired(const ObjectProperties &newprops) const;
 
 public:

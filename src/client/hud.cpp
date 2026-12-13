@@ -22,6 +22,7 @@
 #include "client/renderingengine.h"
 #include "client/minimap.h"
 #include "client/texturesource.h"
+#include "client/item_visuals_manager.h"
 #include "gui/touchcontrols.h"
 #include "util/enriched_string.h"
 #include "irrlicht_changes/CGUITTFont.h"
@@ -936,10 +937,8 @@ void Hud::drawArmorHud()
 		// Icon background and inventory image of the armor piece
 		driver->draw2DRectangle(video::SColor(110, 0, 0, 0), rect);
 		const ItemDefinition &def = item.getDefinition(idef);
-		std::string texture = item.getInventoryImage(idef).name;
-		if (texture.empty())
-			texture = def.inventory_image.name;
-		video::ITexture *tex = texture.empty() ? nullptr : tsrc->getTexture(texture);
+		video::ITexture *tex = client->getItemVisualsManager()->getInventoryTexture(item,
+				client);
 		if (tex) {
 			const video::SColor white(255, 255, 255, 255);
 			const video::SColor colors[] = {white, white, white, white};

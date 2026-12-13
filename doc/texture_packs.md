@@ -249,6 +249,28 @@ The special* targets only apply to specific drawtypes:
 * `glasslike_framed_optional`: Same as `glasslike_framed`
 * `plantlike_rooted`: special1 sets the plant's texture
 
+Item texture animations
+-----------------------
+
+A texture pack can animate the texture of any item without changing the item
+definition. Add a text file named after the item and ending in `.animation`,
+for example `default:apple.animation`, with this content:
+
+	animation = true
+
+Use a texture that is a vertical column of square frames as the item texture
+(`inventory_image` or `wield_image`). Luanti divides the texture height by its
+width to get the frame count. The animation is shown in the inventory and on
+the held item. This only works for items that use an image; nodes that are
+rendered as a mesh are not affected.
+
+Optionally, set the duration of the whole animation in seconds:
+
+	animation = true
+	length = 1.0
+
+Without `length`, the animation plays at 10 frames per second.
+
 Designing leaves textures for the leaves rendering options
 ----------------------------------------------------------
 

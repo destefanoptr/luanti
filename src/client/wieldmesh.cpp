@@ -16,6 +16,8 @@
 #include "client/meshgen/collector.h"
 #include "client/tile.h"
 #include "client/texturesource.h"
+#include "client/texturepaths.h"
+#include "filesys.h"
 #include "util/numeric.h"
 #include <map>
 #include <IMeshManipulator.h>
@@ -386,14 +388,59 @@ static scene::SMesh *createGenericNodeMesh(Client *client, MapNode n,
 	return mesh;
 }
 
+// Reads the texture pack item animation definition (<itemname>.animation).
+// Returns true if the item texture should be animated.
+// If the file sets "length", it is written to total_length (in seconds).
+static bool readItemAnimationFile(const std::string &item_name,
+		TileAnimationParams &animation, float *total_length)
+{
+	if (item_name.empty())
+		return false;
+
+	const std::string filename = item_name + ".animation";
+	std::string path;
+	for (const std::string &dir : getTextureDirs()) {
+		std::string candidate = dir + DIR_DELIM + filename;
+		if (fs::PathExists(candidate)) {
+			path = candidate;
+			break;
+		}
+	}
+	if (path.empty())
+		return false;
+
+	Settings conf;
+	if (!conf.readConfigFile(path.c_str()))
+		return false;
+	if (!conf.exists("animation") || !conf.getBool("animation"))
+		return false;
+
+	animation.type = TileAnimationType::TAT_VERTICAL_FRAMES;
+	animation.vertical_frames.aspect_w = 1;
+	animation.vertical_frames.aspect_h = 1;
+	animation.vertical_frames.length = 1.0f;
+
+	float length = 0.0f;
+	if (conf.getFloatNoEx("length", length) && length > 0.0f)
+		*total_length = length;
+
+	return true;
+}
+
 std::vector<FrameSpec> createAnimationFrames(ITextureSource *tsrc,
-		const std::string &image_name, const TileAnimationParams &animation,
-		int &result_frame_length_ms)
+		const std::string &image_name, TileAnimationParams animation,
+		int &result_frame_length_ms, const std::string &item_name)
 {
 	result_frame_length_ms = 0;
 
 	if (image_name.empty())
 		return {};
+
+	// Texture pack item animation: <itemname>.animation with "animation = true".
+	// An animation defined by the item definition has priority.
+	float item_animation_length = 0.0f;
+	const bool item_animation = animation.type == TileAnimationType::TAT_NONE &&
+			readItemAnimationFile(item_name, animation, &item_animation_length);
 
 	// Still create texture if not animated
 	if (animation.type == TileAnimationType::TAT_NONE) {
@@ -408,6 +455,22 @@ std::vector<FrameSpec> createAnimationFrames(ITextureSource *tsrc,
 
 	int frame_count = 1;
 	animation.determineParams(texture_size, &frame_count, &result_frame_length_ms, nullptr);
+
+	if (item_animation) {
+		// Item animation textures are vertical strips of square frames.
+		// Render the texture without animation if it is not such a strip.
+		if (frame_count <= 1 || texture_size.Height % texture_size.Width != 0) {
+			u32 id;
+			video::ITexture *texture = tsrc->getTextureForMesh(image_name, &id);
+			return {{id, texture}};
+		}
+
+		// Amount of time for the whole animation; 10 frames per second by default
+		result_frame_length_ms = item_animation_length > 0.0f ?
+				(int)(1000.0f * item_animation_length / frame_count) : 100;
+		if (result_frame_length_ms < 1)
+			result_frame_length_ms = 1;
+	}
 
 	std::vector<FrameSpec> frames(frame_count);
 	std::ostringstream os(std::ios::binary);
@@ -455,7 +518,7 @@ void WieldMeshSceneNode::setItem(const ItemStack &item, Client *client, bool che
 
 		int frame_length_ms;
 		m_wield_image_frames = createAnimationFrames(tsrc,
-				wield_image.name, wield_image.animation, frame_length_ms);
+				wield_image.name, wield_image.animation, frame_length_ms, def.name);
 
 		auto &l0 = m_buffer_info.emplace_back(0);
 		if (m_wield_image_frames.size() > 0) {
@@ -470,7 +533,8 @@ void WieldMeshSceneNode::setItem(const ItemStack &item, Client *client, bool che
 		if (!wield_overlay.name.empty()) {
 			int overlay_frame_length_ms;
 			m_wield_overlay_frames = createAnimationFrames(tsrc,
-					wield_overlay.name, wield_overlay.animation, overlay_frame_length_ms);
+					wield_overlay.name, wield_overlay.animation, overlay_frame_length_ms,
+					def.name);
 
 			// overlay is white, if present
 			auto &l1 = m_buffer_info.emplace_back(1, true, video::SColor(0xFFFFFFFF));

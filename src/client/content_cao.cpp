@@ -44,10 +44,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <variant>
 #include <optional>
 
 struct ToolCapabilities;
+
+// Mineclonia's primed TNT entity ("mcl_tnt:tnt") burns for 4 seconds
+// (mcl_tnt.BOOMTIMER).
+static constexpr f32 TNT_FUSE_SECONDS = 4.0f;
 
 std::unordered_map<u16, ClientActiveObject::Factory> ClientActiveObject::m_types;
 
@@ -318,6 +323,10 @@ void GenericCAO::processInitData(const std::string &data)
 
 	// PROTOCOL_VERSION >= 37
 	m_name = deSerializeString16(is);
+	// Primed Mineclonia TNT gets a client-side fuse countdown above it.
+	m_is_tnt = m_name == "mcl_tnt:tnt";
+	if (m_is_tnt)
+		m_tnt_fuse = TNT_FUSE_SECONDS;
 	m_is_player = readU8(is);
 	m_id = readU16(is);
 	m_position = readV3F32(is);
@@ -975,7 +984,24 @@ void GenericCAO::updateNametag()
 {	if (m_is_local_player) // No nametag for local player
 		return;
 
-	if (m_prop.nametag.empty() || m_prop.nametag_color.getAlpha() == 0) {
+	// A primed Mineclonia TNT entity shows its remaining fuse instead of the
+	// (usually empty) server-side nametag.
+	std::string nametag = m_prop.nametag;
+	video::SColor nametag_color = m_prop.nametag_color;
+	std::optional<video::SColor> nametag_bgcolor = m_prop.nametag_bgcolor;
+	std::optional<u32> nametag_fontsize = m_prop.nametag_fontsize;
+	bool nametag_scale_z = m_prop.nametag_scale_z;
+	if (m_is_tnt) {
+		char buf[16];
+		snprintf(buf, sizeof(buf), "%.1fs",
+				(double)std::max(0.0f, m_tnt_fuse));
+		nametag = buf;
+		nametag_color = video::SColor(255, 255, 80, 40);
+		nametag_bgcolor = video::SColor(160, 0, 0, 0);
+		nametag_scale_z = true;
+	}
+
+	if (nametag.empty() || nametag_color.getAlpha() == 0) {
 		// Delete nametag
 		if (m_nametag) {
 			m_client->getCamera()->removeNametag(m_nametag);
@@ -991,9 +1017,9 @@ void GenericCAO::updateNametag()
 	v3f pos;
 	pos.Y = m_prop.selectionbox.MaxEdge.Y + 0.3f;
 	// Add or update nametag
-	Nametag tmp{node, m_prop.nametag, m_prop.nametag_color,
-			m_prop.nametag_bgcolor, m_prop.nametag_fontsize, pos,
-			m_prop.nametag_scale_z};
+	Nametag tmp{node, nametag, nametag_color,
+			nametag_bgcolor, nametag_fontsize, pos,
+			nametag_scale_z};
 	tmp.shield_state = getShieldStatus();
 	if (!m_nametag) {
 		m_nametag = m_client->getCamera()->addNametag(tmp);
@@ -1090,6 +1116,12 @@ void GenericCAO::updateCameraOffset()
 void GenericCAO::step(float dtime, ClientEnvironment *env)
 {
 	updateShieldStatus(dtime);
+
+	// Tick down the client-side fuse countdown of primed Mineclonia TNT.
+	if (m_is_tnt) {
+		m_tnt_fuse = std::max(0.0f, m_tnt_fuse - dtime);
+		updateNametag();
+	}
 
 	// Handle model animations and update positions instantly to prevent lags
 	if (m_is_local_player) {

@@ -176,8 +176,8 @@ private:
 };
 
 std::vector<FrameSpec> createAnimationFrames(ITextureSource *tsrc,
-		const std::string &image_name, const TileAnimationParams &animation,
-		int& result_frame_length_ms);
+		const std::string &image_name, TileAnimationParams animation,
+		int& result_frame_length_ms, const std::string &item_name = "");
 
 scene::SMesh *getExtrudedMesh(video::ITexture *texture,
 	video::ITexture *overlay_texture = nullptr);
