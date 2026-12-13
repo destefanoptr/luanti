@@ -28,6 +28,7 @@
 #include "irrlicht_changes/CGUITTFont.h"
 #include "gui/drawItemStack.h"
 #include "client/totem_counter.h"
+#include "client/client_waypoints.h"
 #include <ICameraSceneNode.h>
 #include <IMesh.h>
 
@@ -321,10 +322,12 @@ bool Hud::hasElementOfType(HudElementType type)
 	return false;
 }
 
-// Calculates screen position of waypoint. Returns true if waypoint is visible (in front of the player), else false.
-bool Hud::calculateScreenPos(const v3s16 &camera_offset, HudElement *e, v2s32 *pos)
+// Calculates screen position of a world point. Returns true if it is visible
+// (in front of the player), else false. The position is in BS units.
+bool Hud::calculateScreenPos(const v3s16 &camera_offset, const v3f &world_pos_bs,
+		v2s32 *pos)
 {
-	v3f w_pos = e->world_pos * BS;
+	v3f w_pos = world_pos_bs;
 	scene::ICameraSceneNode* camera =
 		client->getSceneManager()->getActiveCamera();
 	w_pos -= intToFloat(camera_offset, BS);
@@ -452,7 +455,7 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable)
 					inv, e->item, e->dir, false, e->text2);
 				break; }
 			case HUD_ELEM_WAYPOINT: {
-				if (!calculateScreenPos(camera_offset, e, &pos))
+				if (!calculateScreenPos(camera_offset, e->world_pos * BS, &pos))
 					break;
 
 				pos += v2s32(e->offset.X, e->offset.Y);
@@ -483,7 +486,7 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable)
 				}
 				break; }
 			case HUD_ELEM_IMAGE_WAYPOINT: {
-				if (!calculateScreenPos(camera_offset, e, &pos))
+				if (!calculateScreenPos(camera_offset, e->world_pos * BS, &pos))
 					break;
 				[[fallthrough]];
 			}
@@ -587,6 +590,70 @@ void Hud::drawLuaElements(const v3s16 &camera_offset, bool only_unhidable)
 				infostream << "Hud::drawLuaElements: ignoring drawform " << e->type
 					<< " due to unrecognized type" << std::endl;
 		}
+	}
+}
+
+void Hud::drawClientWaypoints(const v3s16 &camera_offset)
+{
+	ClientWaypoints *waypoints = client->getClientWaypoints();
+	if (!waypoints || !waypoints->isLoaded() || !waypoints->isEnabled())
+		return;
+
+	const auto &list = waypoints->getAll();
+	if (list.empty())
+		return;
+
+	gui::IGUIFont *const font = g_fontengine->getFont();
+	const v3f player_pos = player->getPosition() / BS;
+
+	for (const auto &wp : list) {
+		if (!wp.visible)
+			continue;
+
+		v2s32 pos;
+		if (!calculateScreenPos(camera_offset, wp.pos * BS, &pos))
+			continue;
+
+		const video::SColor color = ClientWaypoints::getColor(wp.color);
+		const s32 radius = std::max<s32>(3,
+				(s32)std::lround(5.0f * m_scale_factor));
+
+		auto draw_diamond = [&] (s32 r, const video::SColor &c) {
+			driver->draw2DLine(v2s32(pos.X, pos.Y - r),
+					v2s32(pos.X + r, pos.Y), c);
+			driver->draw2DLine(v2s32(pos.X + r, pos.Y),
+					v2s32(pos.X, pos.Y + r), c);
+			driver->draw2DLine(v2s32(pos.X, pos.Y + r),
+					v2s32(pos.X - r, pos.Y), c);
+			driver->draw2DLine(v2s32(pos.X - r, pos.Y),
+					v2s32(pos.X, pos.Y - r), c);
+		};
+		draw_diamond(radius + 1, video::SColor(200, 0, 0, 0));
+		draw_diamond(radius, color);
+
+		// Name above the marker
+		std::wstring name = utf8_to_wide(wp.name);
+		core::dimension2d<u32> name_dim = font->getDimension(name.c_str());
+		core::rect<s32> name_rect(pos.X - (s32)name_dim.Width / 2,
+				pos.Y - radius - (s32)name_dim.Height - 3,
+				pos.X - (s32)name_dim.Width / 2 + (s32)name_dim.Width,
+				pos.Y - radius - 3);
+		font->draw(name.c_str(), name_rect + v2s32(1, 1),
+				video::SColor(200, 0, 0, 0));
+		font->draw(name.c_str(), name_rect, color);
+
+		// Distance below the marker
+		const s32 distance = (s32)std::floor(
+				player_pos.getDistanceFrom(wp.pos) + 0.5f);
+		std::wstring dist = utf8_to_wide(std::to_string(distance) + "m");
+		core::dimension2d<u32> dist_dim = font->getDimension(dist.c_str());
+		core::rect<s32> dist_rect(pos.X - (s32)dist_dim.Width / 2,
+				pos.Y + radius + 3,
+				pos.X - (s32)dist_dim.Width / 2 + (s32)dist_dim.Width,
+				pos.Y + radius + 3 + (s32)dist_dim.Height);
+		font->draw(dist.c_str(), dist_rect + v2s32(1, 1),
+				video::SColor(200, 0, 0, 0));
+		font->draw(dist.c_str(), dist_rect, color);
 	}
 }
 

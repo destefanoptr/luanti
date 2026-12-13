@@ -98,6 +98,9 @@ public:
 
 	void drawLuaElements(const v3s16 &camera_offset, bool only_unhidable);
 
+	// Draws the client-side waypoints (saved by the client, not by the server).
+	void drawClientWaypoints(const v3s16 &camera_offset);
+
 	// Draws the durability of the armor pieces equipped by the local player.
 	void drawArmorHud();
 
@@ -105,7 +108,8 @@ public:
 	void drawTotemCounter();
 
 private:
-	bool calculateScreenPos(const v3s16 &camera_offset, HudElement *e, v2s32 *pos);
+	bool calculateScreenPos(const v3s16 &camera_offset, const v3f &world_pos_bs,
+			v2s32 *pos);
 	void drawStatbar(v2s32 pos, u16 corner, u16 drawdir,
 			const std::string &texture, const std::string& bgtexture,
 			s32 count, s32 maxcount, v2s32 offset, v2f size = v2f());

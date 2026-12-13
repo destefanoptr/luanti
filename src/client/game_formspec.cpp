@@ -4,6 +4,7 @@
 
 #include "game_formspec.h"
 
+#include <iomanip>
 #include <iterator>
 #include <optional>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "nodemetadata.h"
 #include "renderingengine.h"
 #include "client.h"
+#include "client/client_waypoints.h"
 #include "scripting_client.h"
 #include "cpp_api/s_client_common.h"
 #include "clientmap.h"
@@ -24,6 +26,7 @@
 #include "gui/guiOpenURL.h"
 #include "gui/guiVolumeChange.h"
 #include "localplayer.h"
+#include "util/string.h"
 
 /*
 	Text input system
@@ -160,6 +163,16 @@ static std::string joinLabels(const std::vector<std::string> &labels)
 	return result;
 }
 
+static std::string trimWaypointName(std::string name)
+{
+	const std::string whitespace = " \t\r\n";
+	size_t first = name.find_first_not_of(whitespace);
+	if (first == std::string::npos)
+		return "";
+	size_t last = name.find_last_not_of(whitespace);
+	return name.substr(first, last - first + 1);
+}
+
 struct ArmorHudFormspecHandler : public TextDest
 {
 	ArmorHudFormspecHandler()
@@ -226,6 +239,99 @@ private:
 	std::optional<bool> m_enabled;
 };
 
+struct WaypointFormspecHandler : public TextDest
+{
+	WaypointFormspecHandler(Client *client, int *selection) :
+		m_client(client), m_selection(selection)
+	{
+		m_formname = "MT_WAYPOINTS";
+	}
+
+	void gotText(const StringMap &fields) override
+	{
+		ClientWaypoints *waypoints = m_client->getClientWaypoints();
+		if (!waypoints)
+			return;
+
+		// A checkbox only sends its own field; keep the menu open.
+		auto it = fields.find("wp_enabled");
+		if (it != fields.end()) {
+			waypoints->setEnabled(it->second == "true");
+			return;
+		}
+
+		// Clicking a row in the list sends the selection as "CHG:<index>".
+		it = fields.find("wp_list");
+		if (it != fields.end()) {
+			std::string value = it->second;
+			size_t colon = value.find(':');
+			if (colon != std::string::npos)
+				value = value.substr(colon + 1);
+			if (!value.empty())
+				*m_selection = mystoi(value) - 1;
+			if (fields.size() == 1)
+				return;
+		}
+
+		bool changed = false;
+		if (fields.find("btn_wp_add") != fields.end()) {
+			std::string name;
+			auto name_it = fields.find("wp_name");
+			if (name_it != fields.end())
+				name = trimWaypointName(name_it->second);
+			if (name.size() > 64)
+				name.resize(64);
+			if (name.empty())
+				name = "Waypoint " + std::to_string(waypoints->getAll().size() + 1);
+
+			// The RGB picker sends the three channels as "R,G,B".
+			std::string color = "#FF5050FF";
+			auto rgb_it = fields.find("wp_rgb");
+			if (rgb_it != fields.end()) {
+				std::vector<std::string> rgb = split(rgb_it->second, ',');
+				if (rgb.size() == 3) {
+					int r = mystoi(rgb[0]);
+					int g = mystoi(rgb[1]);
+					int b = mystoi(rgb[2]);
+					r = std::max(0, std::min(255, r));
+					g = std::max(0, std::min(255, g));
+					b = std::max(0, std::min(255, b));
+					color = encodeHexColorString(video::SColor(255,
+							(u8)r, (u8)g, (u8)b));
+				}
+			}
+
+			LocalPlayer *player = m_client->getEnv().getLocalPlayer();
+			if (player) {
+				v3f pos = player->getPosition() / BS;
+				if (waypoints->add(name, pos, color)) {
+					*m_selection = (int)waypoints->getAll().size() - 1;
+					changed = true;
+				}
+			}
+		} else if (fields.find("btn_wp_del") != fields.end()) {
+			if (*m_selection >= 0)
+				changed = waypoints->remove(*m_selection);
+			if (*m_selection >= (int)waypoints->getAll().size())
+				*m_selection = (int)waypoints->getAll().size() - 1;
+		} else if (fields.find("btn_wp_vis") != fields.end()) {
+			if (*m_selection >= 0)
+				changed = waypoints->toggleVisible(*m_selection);
+		} else if (fields.find("btn_wp_clear") != fields.end()) {
+			waypoints->clear();
+			*m_selection = -1;
+			changed = true;
+		}
+
+		if (changed)
+			g_gamecallback->openWaypoints();
+	}
+
+private:
+	Client *m_client;
+	int *m_selection;
+};
+
 struct HardcodedPauseFormspecHandler : public TextDest
 {
 	HardcodedPauseFormspecHandler()
@@ -262,6 +368,11 @@ struct HardcodedPauseFormspecHandler : public TextDest
 
 		if (fields.find("btn_totem_counter") != fields.end()) {
 			g_gamecallback->openTotemCounterSettings();
+			return;
+		}
+
+		if (fields.find("btn_waypoints") != fields.end()) {
+			g_gamecallback->openWaypoints();
 			return;
 		}
 
@@ -553,8 +664,8 @@ void GameFormSpec::showPauseMenu()
 
 	// The buttons must fit in the fixed 7.275 units tall menu, so the spacing
 	// was reduced to make room for the HUD settings buttons.
-	const float button_height = 0.65f;
-	const float spacing = 0.2f;
+	const float button_height = 0.6f;
+	const float spacing = 0.1f;
 	float ypos = simple_singleplayer_mode ? 1.05f : 0.325f;
 	std::ostringstream os;
 
@@ -587,6 +698,10 @@ void GameFormSpec::showPauseMenu()
 	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_totem_counter;"
 		// TRANSLATORS: Pause menu button, opens the totem counter settings
 		<< strgettext("Totem Counter") << "]";
+
+	os << "button[0," << (ypos += button_height + spacing) << ";3.5," << button_height << ";btn_waypoints;"
+		// TRANSLATORS: Pause menu button, opens the waypoint menu
+		<< strgettext("Waypoints") << "]";
 
 #ifndef __ANDROID__
 #if USE_SOUND
@@ -767,6 +882,95 @@ void GameFormSpec::showTotemCounterFormspec()
 	m_formspec->doPause = true;
 }
 
+void GameFormSpec::showWaypointsFormspec()
+{
+	ClientWaypoints *waypoints = m_client->getClientWaypoints();
+	LocalPlayer *player = m_client->getEnv().getLocalPlayer();
+	if (!waypoints || !player)
+		return;
+
+	// Close the old waypoint menu, if any, before building the new one.
+	(void)handleEmptyFormspec("", "MT_WAYPOINTS");
+
+	const auto &list = waypoints->getAll();
+	if (m_waypoint_selection >= (int)list.size())
+		m_waypoint_selection = (int)list.size() - 1;
+
+	const v3f pos = player->getPosition() / BS;
+
+	// Default color: the selected waypoint's color, or the default red.
+	std::string color_value = "#FF5050FF";
+	if (m_waypoint_selection >= 0 && m_waypoint_selection < (int)list.size())
+		color_value = encodeHexColorString(
+				ClientWaypoints::getColor(list[m_waypoint_selection].color));
+
+	std::string items;
+	for (size_t i = 0; i < list.size(); i++) {
+		std::string item = std::string(list[i].visible ? "[x] " : "[ ] ") +
+			list[i].name;
+		str_formspec_escape(item);
+		if (i != 0)
+			items += ",";
+		items += item;
+	}
+
+	std::ostringstream coords;
+	coords << std::fixed << std::setprecision(1) << "(" << pos.X << ", "
+		<< pos.Y << ", " << pos.Z << ")";
+
+	std::ostringstream os;
+	os << "formspec_version[2]";
+	os << "size[10.5,7.5,true]";
+	// TRANSLATORS: Title of the waypoint menu
+	os << "label[0.4,0.25;" << strgettext("Waypoints") << "]";
+	os << "checkbox[0.4,0.85;wp_enabled;"
+		// TRANSLATORS: Waypoint menu, show or hide the waypoint markers
+		<< strgettext("Show waypoints on screen") << ";"
+		<< (waypoints->isEnabled() ? "true" : "false") << "]";
+	// TRANSLATORS: Waypoint menu, the waypoint is created where the player is
+	os << "label[0.4,1.55;" << strgettext("New waypoint at your position")
+		<< "]";
+	os << "label[0.4,1.95;" << coords.str() << "]";
+	// TRANSLATORS: Waypoint menu, name of the new waypoint
+	os << "field[0.4,2.35;3.4,0.8;wp_name;" << strgettext("Name") << ";]";
+	// TRANSLATORS: Waypoint menu, custom RGB color
+	os << "label[0.4,3.35;" << strgettext("Color (RGB)") << "]";
+	os << "rgbpicker[0.4,3.55;3.4,1.2;wp_rgb;" << color_value << "]";
+	// TRANSLATORS: Waypoint menu, add a waypoint at the current position
+	os << "button[0.4,4.9;3.4,0.8;btn_wp_add;"
+		<< strgettext("Add waypoint here") << "]";
+	// TRANSLATORS: Waypoint menu, remove all saved waypoints
+	os << "button[0.4,5.8;3.4,0.7;btn_wp_clear;"
+		<< strgettext("Remove all") << "]";
+	// TRANSLATORS: Waypoint menu, list of saved waypoints
+	os << "label[4.3,0.6;" << strgettext("Saved waypoints") << "]";
+	os << "textlist[4.3,0.95;5.8,4.4;wp_list;" << items << ";"
+		<< std::max(0, m_waypoint_selection + 1) << ";false]";
+	// TRANSLATORS: Waypoint menu, delete the selected waypoint
+	os << "button[4.3,5.5;2.75,0.7;btn_wp_del;"
+		<< strgettext("Delete selected") << "]";
+	// TRANSLATORS: Waypoint menu, show or hide the selected waypoint
+	os << "button[7.15,5.5;2.95,0.7;btn_wp_vis;"
+		<< strgettext("Show/Hide selected") << "]";
+	// TRANSLATORS: Waypoint menu, close the menu
+	os << "button_exit[0.4,6.6;3.4,0.8;btn_wp_close;"
+		<< strgettext("Close") << "]";
+	// TRANSLATORS: Waypoint menu, hint below the list
+	os << "label[4.3,6.5;"
+		<< strgettext("Select a waypoint, then use the buttons.") << "]";
+
+	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
+	WaypointFormspecHandler *txt_dst =
+		new WaypointFormspecHandler(m_client, &m_waypoint_selection);
+
+	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+			fs_src, txt_dst, m_client->getFormspecPrepend(),
+			m_client->getSoundManager());
+	m_formspec->setName("MT_WAYPOINTS");
+	m_formspec->setFocus("btn_wp_add");
+	m_formspec->doPause = true;
+}
+
 void GameFormSpec::showDeathFormspecLegacy()
 {
 	static std::string formspec_str =
@@ -850,6 +1054,11 @@ bool GameFormSpec::handleCallbacks()
 	if (g_gamecallback->totem_counter_requested) {
 		showTotemCounterFormspec();
 		g_gamecallback->totem_counter_requested = false;
+	}
+
+	if (g_gamecallback->waypoints_requested) {
+		showWaypointsFormspec();
+		g_gamecallback->waypoints_requested = false;
 	}
 
 	if (g_gamecallback->changepassword_requested) {

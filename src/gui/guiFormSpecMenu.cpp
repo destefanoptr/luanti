@@ -43,6 +43,7 @@
 #include "guiButtonImage.h"
 #include "guiButtonItemImage.h"
 #include "guiButtonKey.h"
+#include "guiColorPicker.h"
 #include "guiEditBoxWithScrollbar.h"
 #include "guiInventoryList.h"
 #include "guiItemImage.h"
@@ -753,6 +754,64 @@ void GUIFormSpecMenu::parseScrollBar(parserData *data, const std::string &elemen
 	}
 
 	m_scrollbars.emplace_back(spec,e);
+	m_fields.push_back(spec);
+}
+
+void GUIFormSpecMenu::parseRGBPicker(parserData *data, const std::string &element)
+{
+	std::vector<std::string> parts;
+	if (!precheckElement(data->type, element, 3, 4, parts))
+		return;
+
+	std::vector<std::string> v_pos = split(parts[0], ',');
+	std::vector<std::string> v_geom = split(parts[1], ',');
+	std::string name = parts[2];
+
+	MY_CHECKPOS(data->type, 0);
+	MY_CHECKGEOM(data->type, 1);
+
+	v2s32 pos;
+	v2s32 dim;
+
+	if (data->real_coordinates) {
+		pos = getRealCoordinateBasePos(v_pos);
+		dim = getRealCoordinateGeometry(v_geom);
+	} else {
+		pos = getElementBasePos(&v_pos);
+		dim.X = stof(v_geom[0]) * spacing.X;
+		dim.Y = stof(v_geom[1]) * spacing.Y;
+	}
+
+	video::SColor color(255, 255, 80, 80);
+	if (parts.size() >= 4 && !parts[3].empty())
+		parseColorString(parts[3], color, true, 255);
+	color.setAlpha(255);
+
+	core::rect<s32> rect =
+			core::rect<s32>(pos.X, pos.Y, pos.X + dim.X, pos.Y + dim.Y);
+
+	FieldSpec spec(
+		name,
+		L"",
+		L"",
+		ID_BASE + m_fields.size()
+	);
+
+	spec.ftype = f_ColorPicker;
+	spec.send = true;
+
+	GUIColorPicker *e = new GUIColorPicker(Environment, data->current_parent,
+			spec.fid, rect, color);
+
+	auto style = getDefaultStyleForElement(data->type, name);
+	e->setNotClipped(style.getBool(StyleSpec::NOCLIP, false));
+
+	if (spec.fname == m_focused_element) {
+		Environment->setFocus(e);
+	}
+
+	e->grab();
+	m_colorpickers.emplace_back(spec, e);
 	m_fields.push_back(spec);
 }
 
@@ -3084,6 +3143,10 @@ void GUIFormSpecMenu::removeAll()
 		scrollbar_it.second->drop();
 	m_scrollbars.clear();
 
+	for (auto &colorpicker_it : m_colorpickers)
+		colorpicker_it.second->drop();
+	m_colorpickers.clear();
+
 	for (auto &tooltip_rect_it : m_tooltip_rects)
 		tooltip_rect_it.first->drop();
 	m_tooltips.clear();
@@ -3148,6 +3211,7 @@ const std::unordered_map<std::string, std::function<void(GUIFormSpecMenu*, GUIFo
 		{"tooltip",                &GUIFormSpecMenu::parseTooltip},
 		{"hypertip",               &GUIFormSpecMenu::parseHyperTip},
 		{"scrollbar",              &GUIFormSpecMenu::parseScrollBar},
+		{"rgbpicker",              &GUIFormSpecMenu::parseRGBPicker},
 		{"real_coordinates",       &GUIFormSpecMenu::parseRealCoordinates},
 		{"style",                  &GUIFormSpecMenu::parseStyle},
 		{"style_type",             &GUIFormSpecMenu::parseStyle},
@@ -4353,6 +4417,15 @@ void GUIFormSpecMenu::acceptInput(FormspecQuitMode quitmode)
 							fields[name] = "true";
 						else
 							fields[name] = "false";
+					}
+				} else if (s.ftype == f_ColorPicker) {
+					IGUIElement *element = getElementFromId(s.fid, true);
+					GUIColorPicker *e = element ?
+							static_cast<GUIColorPicker *>(element) : nullptr;
+					if (e) {
+						video::SColor c = e->getColor();
+						fields[name] = itos(c.getRed()) + "," +
+								itos(c.getGreen()) + "," + itos(c.getBlue());
 					}
 				} else if (s.ftype == f_ScrollBar) {
 					IGUIElement *element = getElementFromId(s.fid, true);

@@ -25,6 +25,7 @@ public:
 	virtual void openSettings() = 0;
 	virtual void openArmorHudSettings() = 0;
 	virtual void openTotemCounterSettings() = 0;
+	virtual void openWaypoints() = 0;
 	virtual void disconnect() = 0;
 	virtual void changePassword() = 0;
 	virtual void changeVolume() = 0;
@@ -167,6 +168,11 @@ public:
 		totem_counter_requested = true;
 	}
 
+	void openWaypoints() override
+	{
+		waypoints_requested = true;
+	}
+
 	void disconnect() override
 	{
 		disconnect_requested = true;
@@ -196,6 +202,7 @@ public:
 	bool settings_requested = false;
 	bool armor_hud_requested = false;
 	bool totem_counter_requested = false;
+	bool waypoints_requested = false;
 	bool changepassword_requested = false;
 	bool changevolume_requested = false;
 	bool touchscreenlayout_requested = false;

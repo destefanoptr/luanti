@@ -16,6 +16,7 @@
 #include "client/renderingengine.h"
 #include "client/sound.h"
 #include "client/texturesource.h"
+#include "client/client_waypoints.h"
 #include "camera.h"
 #include "filesys.h"
 #include "game.h"
@@ -162,6 +163,8 @@ Client::Client(
 {
 	// Add local player
 	m_env.setLocalPlayer(new LocalPlayer(this, playername));
+
+	m_client_waypoints = std::make_unique<ClientWaypoints>();
 
 	// Make the mod storage database and begin the save for later
 	m_mod_storage_database =
@@ -380,6 +383,7 @@ Client::~Client()
 	guiScalingCacheClear();
 
 	m_minimap.reset();
+	m_client_waypoints.reset();
 	m_media_downloader.reset();
 
 	// Write the changes and delete

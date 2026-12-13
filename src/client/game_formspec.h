@@ -43,6 +43,8 @@ struct GameFormSpec
 	void showArmorHudFormspec();
 	// Shows the settings of the client-side totem counter.
 	void showTotemCounterFormspec();
+	// Shows the client-side waypoints menu.
+	void showWaypointsFormspec();
 
 	void update();
 	void disableDebugView();
@@ -65,6 +67,9 @@ private:
 	/// FIXME: Layering is already managed by `GUIModalMenu` (`g_menumgr`), hence this
 	/// variable should be removed in long-term.
 	GUIFormSpecMenu *m_formspec = nullptr;
+
+	// Selected waypoint (0-based), kept when the menu is redrawn.
+	int m_waypoint_selection = -1;
 
 	bool handleEmptyFormspec(const std::string &formspec, const std::string &formname);
 

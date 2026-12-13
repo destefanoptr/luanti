@@ -47,6 +47,7 @@ class ParticleManager;
 class RenderingEngine;
 class SingleMediaDownloader;
 class ClientScripting;
+class ClientWaypoints;
 class SSCSMController;
 struct ChatMessage;
 struct ClientDynamicInfo;
@@ -355,6 +356,7 @@ public:
 	}
 
 	Minimap* getMinimap() { return m_minimap.get(); }
+	ClientWaypoints *getClientWaypoints() { return m_client_waypoints.get(); }
 	void setCamera(Camera* camera) { m_camera = camera; }
 
 	Camera* getCamera () { return m_camera; }
@@ -522,6 +524,7 @@ private:
 	ELoginRegister m_allow_login_or_register = ELoginRegister::Any;
 	Camera *m_camera = nullptr;
 	std::unique_ptr<Minimap> m_minimap;
+	std::unique_ptr<ClientWaypoints> m_client_waypoints;
 
 	// Server serialization version
 	u8 m_server_ser_ver;

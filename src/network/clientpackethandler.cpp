@@ -3,6 +3,7 @@
 // Copyright (C) 2015 nerzhul, Loic Blot <loic.blot@unix-experience.fr>
 
 #include "client/client.h"
+#include "client/client_waypoints.h"
 
 #include "exceptions.h"
 #include "irr_v2d.h"
@@ -145,6 +146,10 @@ void Client::handleCommand_AuthAccept(NetworkPacket* pkt)
 	infostream << "Client: received map seed: " << m_map_seed << std::endl;
 	infostream << "Client: received recommended send interval "
 					<< m_recommended_send_interval<<std::endl;
+
+	// The server address and the map seed identify the server (and the world)
+	// for the client-side waypoints.
+	m_client_waypoints->load(m_address_name + "|" + std::to_string(m_map_seed));
 
 	// Reply to server
 	std::string lang = gettext_get_lang_code();

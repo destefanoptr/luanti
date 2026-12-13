@@ -29,6 +29,7 @@ class ISimpleTextureSource;
 class Client;
 class GUIHyperText;
 class GUIScrollContainer;
+class GUIColorPicker;
 class ISoundManager;
 
 enum FormspecFieldType : u8 {
@@ -38,6 +39,7 @@ enum FormspecFieldType : u8 {
 	f_CheckBox,
 	f_DropDown,
 	f_ScrollBar,
+	f_ColorPicker,
 	f_Box,
 	f_ItemImage,
 	f_HyperText,
@@ -377,6 +379,7 @@ protected:
 	std::vector<HyperTipSpec> m_hypertips; ///< all instances
 	std::vector<std::pair<gui::IGUIElement *, TooltipSpec>> m_tooltip_rects;
 	std::vector<std::pair<FieldSpec, GUIScrollBar *>> m_scrollbars;
+	std::vector<std::pair<FieldSpec, GUIColorPicker *>> m_colorpickers;
 	std::vector<std::pair<FieldSpec, std::vector<std::string>>> m_dropdowns;
 	std::vector<gui::IGUIElement *> m_clickthrough_elements;
 	std::vector<std::pair<std::string, GUIScrollContainer *>> m_scroll_containers;
@@ -513,6 +516,7 @@ private:
 	bool parseSizeDirect(parserData *data, const std::string &element);
 	void parseRealCoordinates(parserData *data, const std::string &element);
 	void parseScrollBar(parserData *data, const std::string &element);
+	void parseRGBPicker(parserData *data, const std::string &element);
 	void parseScrollBarOptions(parserData *data, const std::string &element);
 	bool parsePositionDirect(parserData *data, const std::string &element);
 	void parsePosition(parserData *data, const std::string &element);
