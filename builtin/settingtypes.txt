@@ -241,6 +241,8 @@ keymap_cinematic (Toggle cinematic mode) key
 
 keymap_minimap (Toggle minimap) key SYSTEM_SCANCODE_25|GAMEPAD_BUTTON_4
 
+keymap_full_map (Toggle fullscreen map) key SYSTEM_SCANCODE_24
+
 keymap_screenshot (Screenshot) key SYSTEM_SCANCODE_69|GAMEPAD_BUTTON_14
 
 keymap_fullscreen (Toggle fullscreen) key SYSTEM_SCANCODE_68

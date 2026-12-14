@@ -13,7 +13,11 @@
 #include "client/renderingengine.h"
 #include "client/texturesource.h"
 #include "gettext.h"
+#include "porting.h"
 #include "voxel.h"
+
+static video::SColor getMinimapPixelColor(const NodeDefManager *ndef,
+		const MinimapPixel &pixel);
 
 ////
 //// MinimapUpdateThread
@@ -78,6 +82,8 @@ void MinimapUpdateThread::doUpdate()
 	QueuedMinimapUpdate update;
 
 	while (popBlockUpdate(&update)) {
+		// The cache is also read by the main thread (fullscreen map)
+		MutexAutoLock lock(m_queue_mutex);
 		if (update.data) {
 			// Swap two values in the map using single lookup
 			auto result = m_blocks_cache.emplace(update.pos, update.data);
@@ -105,6 +111,9 @@ void MinimapUpdateThread::doUpdate()
 
 void MinimapUpdateThread::getMap(v3s16 pos, s16 size, s16 height)
 {
+	// The cache is also read by the main thread (fullscreen map)
+	MutexAutoLock lock(m_queue_mutex);
+
 	v3s16 pos_min(pos.X - size / 2, pos.Y - height / 2, pos.Z - size / 2);
 	v3s16 pos_max(pos_min.X + size - 1, pos.Y + height / 2, pos_min.Z + size - 1);
 	v3s16 blockpos_min = getNodeBlockPos(pos_min);
@@ -152,6 +161,54 @@ void MinimapUpdateThread::getMap(v3s16 pos, s16 size, s16 height)
 				out_pixel.n = in_pixel.n;
 				out_pixel.height = inmap_pos.Y + in_pixel.height;
 			}
+		}
+	}
+}
+
+bool MinimapUpdateThread::getExploredBounds(v3s16 &block_min, v3s16 &block_max)
+{
+	MutexAutoLock lock(m_queue_mutex);
+
+	if (m_blocks_cache.empty())
+		return false;
+
+	block_min = block_max = m_blocks_cache.begin()->first;
+	for (const auto &it : m_blocks_cache) {
+		block_min = componentwise_min(block_min, it.first);
+		block_max = componentwise_max(block_max, it.first);
+	}
+	return true;
+}
+
+void MinimapUpdateThread::blitExploredMap(video::IImage *image, v3s16 map_min,
+		s32 scale, const NodeDefManager *ndef)
+{
+	MutexAutoLock lock(m_queue_mutex);
+
+	const core::dimension2du dim = image->getDimension();
+	const s32 image_h = (s32)dim.Height;
+
+	for (const auto &it : m_blocks_cache) {
+		const v3s16 node_min = it.first * MAP_BLOCKSIZE;
+		const MinimapMapblock &block = *it.second;
+
+		for (s16 z = 0; z < MAP_BLOCKSIZE; z++)
+		for (s16 x = 0; x < MAP_BLOCKSIZE; x++) {
+			const MinimapPixel &pixel = block.data[z * MAP_BLOCKSIZE + x];
+			if (pixel.n.getContent() == CONTENT_AIR)
+				continue;
+
+			const s32 dx = node_min.X + x - map_min.X;
+			const s32 dz = node_min.Z + z - map_min.Z;
+			if (dx < 0 || dz < 0)
+				continue;
+			const s32 px = dx / scale;
+			const s32 pz = dz / scale;
+			if (px >= (s32)dim.Width || pz >= image_h)
+				continue;
+
+			// North (+Z) is up, like on the minimap
+			image->setPixel(px, image_h - 1 - pz, getMinimapPixelColor(ndef, pixel));
 		}
 	}
 }
@@ -215,6 +272,9 @@ Minimap::~Minimap()
 
 	driver->removeTexture(data->texture);
 	driver->removeTexture(data->heightmap_texture);
+
+	if (m_fullscreen_map_tex)
+		driver->removeTexture(m_fullscreen_map_tex);
 
 	m_markers.clear();
 
@@ -384,6 +444,31 @@ void Minimap::setAngle(f32 angle)
 	m_angle = angle;
 }
 
+static video::SColor getMinimapPixelColor(const NodeDefManager *ndef,
+		const MinimapPixel &pixel)
+{
+	const ContentFeatures &f = ndef->get(pixel.n);
+	const auto &tile = f.tiledef[0], &overlay = f.tiledef_overlay[0];
+
+	// Figure out the color of the top of the node
+	// Note that this is very simplified. The overlay and normal tile can be
+	// colored independently and the overlay might only cover half or less.
+	video::SColor tilecolor;
+	if (!overlay.name.empty() && overlay.has_color) {
+		tilecolor = overlay.color;
+	} else if (overlay.name.empty() && tile.has_color) {
+		tilecolor = tile.color;
+	} else {
+		tilecolor = f.visuals->getColor(f, pixel.n.param2);
+	}
+	// Multiply with pre-generated "color of texture"
+	video::SColor &minimap_color = f.visuals->minimap_color;
+	tilecolor.setRed(tilecolor.getRed() * minimap_color.getRed() / 255);
+	tilecolor.setGreen(tilecolor.getGreen() * minimap_color.getGreen() / 255);
+	tilecolor.setBlue(tilecolor.getBlue() * minimap_color.getBlue() / 255);
+	return tilecolor;
+}
+
 void Minimap::blitMinimapPixelsToImageRadar(video::IImage *map_image)
 {
 	video::SColor c(240, 0, 0, 0);
@@ -401,32 +486,15 @@ void Minimap::blitMinimapPixelsToImageRadar(video::IImage *map_image)
 }
 
 void Minimap::blitMinimapPixelsToImageSurface(
-	video::IImage *map_image, video::IImage *heightmap_image)
+		video::IImage *map_image, video::IImage *heightmap_image)
 {
 	assert(map_image && heightmap_image);
-	video::SColor tilecolor;
+
 	for (s16 x = 0; x < data->mode.map_size; x++)
 	for (s16 z = 0; z < data->mode.map_size; z++) {
 		MinimapPixel *mmpixel = &data->minimap_scan[x + z * data->mode.map_size];
 
-		const ContentFeatures &f = m_ndef->get(mmpixel->n);
-		const auto &tile = f.tiledef[0], &overlay = f.tiledef_overlay[0];
-
-		// Figure out the color of the top of the node
-		// Note that this is very simplified. The overlay and normal tile can be
-		// colored independently and the overlay might only cover half or less.
-		if (!overlay.name.empty() && overlay.has_color) {
-			tilecolor = overlay.color;
-		} else if (overlay.name.empty() && tile.has_color) {
-			tilecolor = tile.color;
-		} else {
-			tilecolor = f.visuals->getColor(f, mmpixel->n.param2);
-		}
-		// Multiply with pre-generated "color of texture"
-		video::SColor &minimap_color = f.visuals->minimap_color;
-		tilecolor.setRed(tilecolor.getRed() * minimap_color.getRed() / 255);
-		tilecolor.setGreen(tilecolor.getGreen() * minimap_color.getGreen() / 255);
-		tilecolor.setBlue(tilecolor.getBlue() * minimap_color.getBlue() / 255);
+		video::SColor tilecolor = getMinimapPixelColor(m_ndef, *mmpixel);
 		tilecolor.setAlpha(240);
 
 		map_image->setPixel(x, data->mode.map_size - z - 1, tilecolor);
@@ -674,6 +742,152 @@ void Minimap::drawMinimap(core::rect<s32> rect)
 		driver->draw2DImage(data->object_marker_red, dest_rect,
 			img_rect, &dest_rect, &c[0], true);
 	}
+}
+
+void Minimap::toggleFullscreenMap()
+{
+	m_fullscreen_map_visible = !m_fullscreen_map_visible;
+	if (m_fullscreen_map_visible) {
+		m_fullscreen_map_dirty = true;
+		m_fullscreen_map_time = 0;
+	}
+}
+
+bool Minimap::zoomFullscreenMap(s32 delta)
+{
+	const s32 zoom = std::max<s32>(0,
+			std::min<s32>(FULLSCREEN_MAP_MAX_ZOOM, m_fullscreen_map_zoom + delta));
+	if (zoom == m_fullscreen_map_zoom)
+		return false;
+
+	m_fullscreen_map_zoom = zoom;
+	m_fullscreen_map_dirty = true;
+	return true;
+}
+
+void Minimap::buildFullscreenMapTexture(v3s16 player_pos)
+{
+	if (m_fullscreen_map_tex) {
+		driver->removeTexture(m_fullscreen_map_tex);
+		m_fullscreen_map_tex = nullptr;
+	}
+
+	v3s16 block_min, block_max;
+	v3s16 node_min, node_max;
+	if (m_minimap_update_thread->getExploredBounds(block_min, block_max)) {
+		node_min = block_min * MAP_BLOCKSIZE;
+		node_max = block_max * MAP_BLOCKSIZE + v3s16(MAP_BLOCKSIZE - 1);
+	} else {
+		node_min = node_max = player_pos;
+	}
+
+	// Always show the player, also before any block is known
+	node_min = componentwise_min(node_min, player_pos);
+	node_max = componentwise_max(node_max, player_pos);
+
+	const s32 full_x = node_max.X - node_min.X + 1;
+	const s32 full_z = node_max.Z - node_min.Z + 1;
+
+	// Zoom level 0 fits the whole explored area on the screen, higher levels
+	// show a smaller part around the player, i.e. magnify it.
+	const s32 zoom_factor = 1 << m_fullscreen_map_zoom;
+	const s32 view_x = std::max<s32>(MAP_BLOCKSIZE,
+			(full_x + zoom_factor - 1) / zoom_factor);
+	const s32 view_z = std::max<s32>(MAP_BLOCKSIZE,
+			(full_z + zoom_factor - 1) / zoom_factor);
+
+	// Keep the player in the center of the view
+	node_min = v3s16(player_pos.X - view_x / 2, node_min.Y, player_pos.Z - view_z / 2);
+	node_max = v3s16(node_min.X + view_x - 1, node_max.Y, node_min.Z + view_z - 1);
+
+	const s32 size_x = node_max.X - node_min.X + 1;
+	const s32 size_z = node_max.Z - node_min.Z + 1;
+	const s32 scale = std::max<s32>(1,
+			(std::max(size_x, size_z) + FULLSCREEN_MAP_MAX_SIZE - 1) / FULLSCREEN_MAP_MAX_SIZE);
+
+	const core::dimension2du dim((size_x + scale - 1) / scale,
+			(size_z + scale - 1) / scale);
+	video::IImage *image = driver->createImage(video::ECF_A8R8G8B8, dim);
+	if (!image)
+		return;
+
+	// Unexplored area is black
+	image->fill(video::SColor(255, 0, 0, 0));
+	m_minimap_update_thread->blitExploredMap(image, node_min, scale, m_ndef);
+
+	m_fullscreen_map_tex = driver->addTexture("fullscreen_map__", image);
+	image->drop();
+
+	m_fullscreen_map_min = node_min;
+	m_fullscreen_map_scale = scale;
+	m_fullscreen_map_dirty = false;
+}
+
+void Minimap::drawFullscreenMap(const core::rect<s32> &screen, v3s16 player_pos,
+		v3f cam_dir)
+{
+	if (!m_fullscreen_map_visible)
+		return;
+
+	// Rebuild the texture at most once per second while the map is open
+	u64 now = porting::getTimeMs();
+	if (m_fullscreen_map_dirty || now - m_fullscreen_map_time >= 1000) {
+		buildFullscreenMapTexture(player_pos);
+		m_fullscreen_map_time = now;
+	}
+
+	// Everything outside the explored area is black
+	const video::SColor black(255, 0, 0, 0);
+	driver->draw2DRectangle(black, screen);
+
+	if (!m_fullscreen_map_tex)
+		return;
+
+	const core::dimension2du dim = m_fullscreen_map_tex->getOriginalSize();
+	if (!dim.Width || !dim.Height)
+		return;
+
+	// Fit the map on the screen and keep the aspect ratio
+	const f32 avail_w = (f32)screen.getWidth() * 0.96f;
+	const f32 avail_h = (f32)screen.getHeight() * 0.96f;
+	const f32 f = std::min(avail_w / (f32)dim.Width, avail_h / (f32)dim.Height);
+	const v2s32 draw_size(std::max<s32>(1, (s32)(dim.Width * f)),
+			std::max<s32>(1, (s32)(dim.Height * f)));
+	const s32 left = screen.UpperLeftCorner.X + (screen.getWidth() - draw_size.X) / 2;
+	const s32 top = screen.UpperLeftCorner.Y + (screen.getHeight() - draw_size.Y) / 2;
+	const core::rect<s32> dest(left, top, left + draw_size.X, top + draw_size.Y);
+
+	driver->draw2DImage(m_fullscreen_map_tex, dest,
+			core::rect<s32>(0, 0, (s32)dim.Width, (s32)dim.Height), &screen, nullptr, true);
+
+	// Position of the player on the map (north is up)
+	const f32 px = left + (f32)(player_pos.X - m_fullscreen_map_min.X) /
+			(f32)m_fullscreen_map_scale * f;
+	const f32 py = top + ((f32)dim.Height - (f32)(player_pos.Z - m_fullscreen_map_min.Z) /
+			(f32)m_fullscreen_map_scale) * f;
+
+	// Arrow with the direction the player is looking at
+	v2f dir(cam_dir.X, -cam_dir.Z);
+	f32 dir_len = dir.getLength();
+	if (dir_len > 0.001f)
+		dir /= dir_len;
+	else
+		dir = v2f(0, -1);
+	const v2f perp(-dir.Y, dir.X);
+	const f32 len = std::max<f32>(8.0f, (f32)screen.getHeight() * 0.025f);
+
+	const v2s32 tip((s32)(px + dir.X * len), (s32)(py + dir.Y * len));
+	const v2s32 back1((s32)(px - dir.X * len * 0.6f + perp.X * len * 0.6f),
+			(s32)(py - dir.Y * len * 0.6f + perp.Y * len * 0.6f));
+	const v2s32 back2((s32)(px - dir.X * len * 0.6f - perp.X * len * 0.6f),
+			(s32)(py - dir.Y * len * 0.6f - perp.Y * len * 0.6f));
+
+	const video::SColor white(255, 255, 255, 255);
+	driver->draw2DLine(tip, back1, white);
+	driver->draw2DLine(back1, back2, white);
+	driver->draw2DLine(back2, tip, white);
+	driver->draw2DRectangle(white, core::rect<s32>((s32)px - 2, (s32)py - 2,
+			(s32)px + 2, (s32)py + 2));
 }
 
 MinimapMarker *Minimap::addMarker(scene::ISceneNode *parent_node)

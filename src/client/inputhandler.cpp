@@ -55,6 +55,7 @@ void MyEventReceiver::reloadKeybindings()
 	keybindings[KeyType::CMD_LOCAL] = getKeySetting("keymap_cmd_local");
 	keybindings[KeyType::CONSOLE] = getKeySetting("keymap_console");
 	keybindings[KeyType::MINIMAP] = getKeySetting("keymap_minimap");
+	keybindings[KeyType::FULL_MAP] = getKeySetting("keymap_full_map");
 	keybindings[KeyType::FREEMOVE] = getKeySetting("keymap_freemove");
 	keybindings[KeyType::PITCHMOVE] = getKeySetting("keymap_pitchmove");
 	keybindings[KeyType::FASTMOVE] = getKeySetting("keymap_fastmove");

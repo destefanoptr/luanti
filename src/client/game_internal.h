@@ -168,6 +168,7 @@ protected:
 	void toggleBlockSpeedShortcut();
 
 	void toggleMinimap(bool shift_pressed);
+	void toggleFullscreenMap();
 	void toggleFog();
 	void toggleDebug();
 	void toggleUpdateCamera();

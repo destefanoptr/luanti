@@ -36,6 +36,12 @@ class VoxelManipulator;
 #define MINIMAP_MAX_SX 512
 #define MINIMAP_MAX_SY 512
 
+// Maximum size (in pixels) of the texture used by the fullscreen map
+#define FULLSCREEN_MAP_MAX_SIZE 1024
+
+// Maximum zoom level of the fullscreen map (each level doubles the zoom)
+#define FULLSCREEN_MAP_MAX_ZOOM 4
+
 enum MinimapShape {
 	MINIMAP_SHAPE_SQUARE,
 	MINIMAP_SHAPE_ROUND,
@@ -104,6 +110,12 @@ public:
 	bool pushBlockUpdate(v3s16 pos, MinimapMapblock *data);
 	bool popBlockUpdate(QueuedMinimapUpdate *update);
 
+	//! Bounding box (in blocks) of all explored blocks. Returns false if none.
+	bool getExploredBounds(v3s16 &block_min, v3s16 &block_max);
+	//! Blit all explored blocks to image. Pixel (0,0) is 'map_min', north up.
+	void blitExploredMap(video::IImage *image, v3s16 map_min, s32 scale,
+			const NodeDefManager *ndef);
+
 	MinimapData *data = nullptr;
 
 protected:
@@ -159,6 +171,14 @@ public:
 	void updateActiveMarkers();
 	void drawMinimap(core::rect<s32> rect);
 
+	//! Fullscreen map of all explored areas
+	bool isFullscreenMapVisible() const { return m_fullscreen_map_visible; }
+	void toggleFullscreenMap();
+	void drawFullscreenMap(const core::rect<s32> &screen, v3s16 player_pos, v3f cam_dir);
+	//! Change the zoom level of the fullscreen map. Returns true if it changed.
+	bool zoomFullscreenMap(s32 delta);
+	s32 getFullscreenMapZoom() const { return m_fullscreen_map_zoom; }
+
 	video::IVideoDriver *driver = nullptr;
 	Client *client = nullptr;
 	std::unique_ptr<MinimapData> data;
@@ -177,4 +197,14 @@ private:
 	std::mutex m_mutex;
 	std::vector<std::unique_ptr<MinimapMarker>> m_markers;
 	std::vector<v2f> m_active_markers;
+
+	void buildFullscreenMapTexture(v3s16 player_pos);
+
+	bool m_fullscreen_map_visible = false;
+	bool m_fullscreen_map_dirty = true;
+	u64 m_fullscreen_map_time = 0;
+	video::ITexture *m_fullscreen_map_tex = nullptr;
+	v3s16 m_fullscreen_map_min;
+	s32 m_fullscreen_map_scale = 1;
+	s32 m_fullscreen_map_zoom = 0;
 };

@@ -1435,7 +1435,18 @@ void Game::processUserInput(f32 dtime)
 		runData.jump_timer_down += dtime;
 
 	processKeyInput();
-	processItemSelection(&runData.new_playeritem);
+
+	// The fullscreen map uses the mouse wheel to zoom instead of the hotbar
+	if (auto *mapper_ = client->getMinimap();
+			mapper_ && mapper_->isFullscreenMapVisible()) {
+		if (s32 wheel = input->getMouseWheel()) {
+			if (mapper_->zoomFullscreenMap(wheel > 0 ? 1 : -1))
+				m_game_ui->showStatusText(fwgettext("Map zoom: %dx",
+						(1 << mapper_->getFullscreenMapZoom())));
+		}
+	} else {
+		processItemSelection(&runData.new_playeritem);
+	}
 }
 
 
@@ -1511,6 +1522,8 @@ void Game::processKeyInput()
 		m_game_ui->toggleHud();
 	} else if (wasKeyPressed(KeyType::MINIMAP)) {
 		toggleMinimap(isKeyDown(KeyType::SNEAK));
+	} else if (wasKeyPressed(KeyType::FULL_MAP)) {
+		toggleFullscreenMap();
 	} else if (wasKeyPressed(KeyType::TOGGLE_CHAT)) {
 		m_game_ui->toggleChat(client);
 	} else if (wasKeyPressed(KeyType::TOGGLE_FOG)) {
@@ -1819,6 +1832,26 @@ void Game::toggleMinimap(bool shift_pressed)
 		m_game_ui->showStatusText(utf8_to_wide(mapper->getModeDef().label));
 	else
 		m_game_ui->showTranslatedStatusText("Minimap currently disabled by game or mod");
+}
+
+void Game::toggleFullscreenMap()
+{
+	if (!mapper) {
+		m_game_ui->showTranslatedStatusText("Minimap disabled by server or game");
+		return;
+	}
+
+	if (!g_settings->getBool("enable_minimap")) {
+		m_game_ui->showTranslatedStatusText("Minimap disabled by configuration");
+		return;
+	}
+
+	mapper->toggleFullscreenMap();
+
+	if (mapper->isFullscreenMapVisible())
+		m_game_ui->showTranslatedStatusText("Fullscreen map shown");
+	else
+		m_game_ui->showTranslatedStatusText("Fullscreen map hidden");
 }
 
 void Game::toggleFog()
@@ -3836,6 +3869,16 @@ void Game::drawScene(ProfilerGraph *graph, RunStats *stats)
 		this->driver->draw2DRectangle(color,
 					core::rect<s32>(0, 0, screensize.X, screensize.Y),
 					NULL);
+	}
+
+	/*
+		Fullscreen map of the explored area
+	*/
+	if (auto *mapper_ = this->client->getMinimap();
+			mapper_ && mapper_->isFullscreenMapVisible()) {
+		mapper_->drawFullscreenMap(
+				core::rect<s32>(0, 0, (s32)screensize.X, (s32)screensize.Y),
+				floatToInt(player->getPosition(), BS), this->camera->getDirection());
 	}
 
 	// Must be called immediately before endScene() to capture the rendered frame
