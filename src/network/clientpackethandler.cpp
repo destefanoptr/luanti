@@ -38,6 +38,7 @@
 #include "gettext.h"
 #include "skyparams.h"
 #include "particles.h"
+#include "porting.h"
 #include <memory>
 #include <sstream>
 #include <json/json.h>
@@ -1848,19 +1849,23 @@ void Client::handleCommand_ModChannelSignal(NetworkPacket *pkt)
 			LocalPlayer *player = m_env.getLocalPlayer();
 			if (player && !m_saturation_hello_sent &&
 					channel == "mcl_player:" + player->getName()) {
-				infostream << "Saturation: sending CSM hello on " << channel
-					<< std::endl;
 				if (sendModChannelMessage(channel, "aa1"))
 					m_saturation_hello_sent = true;
 			}
 			break;
 		}
-		case MODCHANNEL_SIGNAL_JOIN_FAILURE:
+		case MODCHANNEL_SIGNAL_JOIN_FAILURE: {
 			// Unable to join, remove channel
 			m_modchannel_mgr->leaveChannel(channel, 0);
 			infostream << "Server refused our mod channel join on channel `" << channel
 				<< "`" << std::endl;
+			// Mineclonia registers the channel when the player joins, which
+			// can happen just after our request. Try again later.
+			LocalPlayer *player = m_env.getLocalPlayer();
+			if (player && channel == "mcl_player:" + player->getName())
+				m_saturation_retry_time_ms = porting::getTimeMs() + 5000;
 			break;
+		}
 		case MODCHANNEL_SIGNAL_LEAVE_OK:
 #ifndef NDEBUG
 			infostream << "Server ack our mod channel leave on channel " << channel

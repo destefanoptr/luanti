@@ -18,6 +18,8 @@ uniform float animationTimer;
 uniform float crackAnimationLength;
 uniform float crackLevel;
 uniform float crackTextureScale;
+// 1.0 when the client-side fullbright setting is enabled.
+uniform float f_fullbright;
 
 #ifdef ENABLE_DYNAMIC_SHADOWS
 	// shadow texture
@@ -586,6 +588,10 @@ void main(void)
 #endif
 	}
 #endif
+
+	// Fullbright: draw the raw texture, ignore all lighting and shadows.
+	if (f_fullbright > 0.5)
+		col.rgb = base.rgb;
 
 	// Due to a bug in some (older ?) graphics stacks (possibly in the glsl compiler ?),
 	// the fog will only be rendered correctly if the last operation before the

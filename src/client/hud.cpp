@@ -884,8 +884,11 @@ void Hud::drawSaturationOverlay(const HudElement *e)
 {
 	if (!g_settings->getBool("saturation_hud_enabled"))
 		return;
-	if (!player || player->saturation < 0.0f)
+	if (!player)
 		return;
+	// A negative value means the server did not send the saturation. The
+	// number then shows "?" instead of lying with a made-up value.
+	const bool unknown = player->saturation < 0.0f;
 
 	video::ITexture *texture = tsrc->getTexture(e->text);
 	if (!texture)
@@ -917,7 +920,32 @@ void Hud::drawSaturationOverlay(const HudElement *e)
 	const s32 max_units = e->item > 0 ? (s32)e->item : 20;
 	const s32 units = std::min<s32>(
 			(s32)std::floor(player->saturation + 0.5f), max_units);
-	if (units <= 0)
+
+	// Also show the value as text above the bar, so it stays readable when
+	// the squares are covered by other HUD elements.
+	if (e->dir == HUD_DIR_LEFT_RIGHT || e->dir == HUD_DIR_RIGHT_LEFT) {
+		gui::IGUIFont *font = g_fontengine->getFont();
+		const s32 icons = std::max<s32>(1, max_units / 2);
+		const s32 bar_width = icons * dstd.Width;
+		const s32 left = e->dir == HUD_DIR_RIGHT_LEFT ?
+				p.X - bar_width + dstd.Width : p.X;
+		std::wstring text = unknown ?
+				utf8_to_wide(std::string("?/") + std::to_string(max_units)) :
+				utf8_to_wide(std::to_string(units) + "/" +
+						std::to_string(max_units));
+		const s32 text_width = font->getDimension(text.c_str()).Width;
+		const s32 text_height = g_fontengine->getTextHeight();
+		const core::rect<s32> text_rect(0, 0, text_width, text_height);
+		const v2s32 text_pos(left + (bar_width - text_width) / 2,
+				p.Y - text_height - 2);
+		font->draw(text.c_str(), text_rect + text_pos + v2s32(1, 1),
+				video::SColor(255, 0, 0, 0));
+		font->draw(text.c_str(), text_rect + text_pos, unknown ?
+				video::SColor(200, 200, 200, 200) :
+				video::SColor(255, 255, 230, 90));
+	}
+
+	if (unknown || units <= 0)
 		return;
 
 	const bool horizontal = e->dir == HUD_DIR_LEFT_RIGHT ||

@@ -104,6 +104,8 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float> m_bloom_strength_pixel{"bloomStrength"};
 	CachedPixelShaderSetting<float> m_bloom_radius_pixel{"bloomRadius"};
 	CachedPixelShaderSetting<float> m_saturation_pixel{"saturation"};
+	CachedPixelShaderSetting<float> m_fullbright_pixel{"f_fullbright"};
+	bool m_fullbright;
 	bool m_volumetric_light_enabled;
 	CachedPixelShaderSetting<float, 3>
 		m_sun_position_pixel{"sunPositionScreen"};
@@ -114,8 +116,9 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float>
 		m_volumetric_light_strength_pixel{"volumetricLightStrength"};
 
-	static constexpr std::array<const char*, 1> SETTING_CALLBACKS = {
+	static constexpr std::array<const char*, 2> SETTING_CALLBACKS = {
 		"exposure_compensation",
+		"fullbright",
 	};
 
 public:
@@ -123,6 +126,8 @@ public:
 	{
 		if (name == "exposure_compensation")
 			m_user_exposure_compensation = g_settings->getFloat("exposure_compensation", -1.0f, 1.0f);
+		else if (name == "fullbright")
+			m_fullbright = g_settings->getBool("fullbright");
 	}
 
 	static void settingsCallback(const std::string &name, void *userdata)
@@ -140,6 +145,7 @@ public:
 			g_settings->registerChangedCallback(name, settingsCallback, this);
 
 		m_user_exposure_compensation = g_settings->getFloat("exposure_compensation", -1.0f, 1.0f);
+		m_fullbright = g_settings->getBool("fullbright");
 		m_bloom_enabled = g_settings->getBool("enable_bloom");
 		m_volumetric_light_enabled = g_settings->getBool("enable_volumetric_lighting") && m_bloom_enabled;
 		m_crack_animation_length_i = game->crack_animation_length;
@@ -215,6 +221,9 @@ public:
 
 		float saturation = lighting.saturation;
 		m_saturation_pixel.set(&saturation, services);
+
+		float fullbright = m_fullbright ? 1.0f : 0.0f;
+		m_fullbright_pixel.set(&fullbright, services);
 
 		if (m_volumetric_light_enabled) {
 			// Map directional light to screen space
@@ -2136,14 +2145,6 @@ void Game::updatePauseState()
 void Game::updateLocalPlayerSaturation()
 {
 	LocalPlayer *player = client ? client->getEnv().getLocalPlayer() : nullptr;
-	static bool logged_once = false;
-	if (!logged_once) {
-		logged_once = true;
-		infostream << "Saturation: update called, server=" << (server != nullptr)
-			<< ", player=" << (player ? player->getName() : "null")
-			<< ", enabled=" << g_settings->getBool("saturation_hud_enabled")
-			<< std::endl;
-	}
 	if (!player)
 		return;
 
@@ -2178,13 +2179,6 @@ void Game::updateLocalPlayerSaturation()
 inline void Game::step(f32 dtime)
 {
 	ZoneScoped;
-	static bool step_logged_once = false;
-	if (!step_logged_once) {
-		step_logged_once = true;
-		infostream << "Saturation: Game::step started, server="
-			<< (server != nullptr) << std::endl;
-	}
-
 	if (server) {
 		float fps_max = !device->isWindowFocused() && simple_singleplayer_mode ?
 				g_settings->getFloat("fps_max_unfocused") :

@@ -12,6 +12,8 @@ uniform float fogShadingParameter;
 // The cameraOffset is the current center of the visible world.
 uniform highp vec3 cameraOffset;
 uniform float animationTimer;
+// 1.0 when the client-side fullbright setting is enabled.
+uniform float f_fullbright;
 #ifdef ENABLE_DYNAMIC_SHADOWS
 	// shadow texture
 	uniform sampler2D ShadowMapSampler;
@@ -443,6 +445,10 @@ void main(void)
 						dayLight * shadow_color * shadow_int);                 // reflected filtered sunlight/moonlight
 	}
 #endif
+
+	// Fullbright: draw the raw texture, ignore all lighting and shadows.
+	if (f_fullbright > 0.5)
+		col.rgb = base.rgb;
 
 	// Due to a bug in some (older ?) graphics stacks (possibly in the glsl compiler ?),
 	// the fog will only be rendered correctly if the last operation before the
