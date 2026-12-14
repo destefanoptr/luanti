@@ -53,6 +53,14 @@ public:
 
 	bool pointing_at_object = false;
 
+	// One hitbox of an entity, drawn by show_entity_hitboxes.
+	// The box is in BS-space absolute world coordinates.
+	struct EntityHitbox
+	{
+		aabb3f box;
+		bool in_reach;
+	};
+
 	Hud(Client *client, LocalPlayer *player,
 			Inventory *inventory);
 	void readScalingSetting();
@@ -67,6 +75,13 @@ public:
 	void drawCrosshair();
 	void drawSelectionMesh();
 	void updateSelectionMesh(const v3s16 &camera_offset);
+
+	void clearEntityHitboxes() { m_entity_hitboxes.clear(); }
+	void addEntityHitbox(const aabb3f &box, bool in_reach)
+	{
+		m_entity_hitboxes.push_back({box, in_reach});
+	}
+	void drawEntityHitboxes();
 
 	std::vector<aabb3f> *getSelectionBoxes() { return &m_selection_boxes; }
 
@@ -157,6 +172,9 @@ private:
 
 	video::SMaterial m_selection_material;
 	video::SMaterial m_block_bounds_material;
+	video::SMaterial m_entity_hitbox_material;
+
+	std::vector<EntityHitbox> m_entity_hitboxes;
 
 	irr_ptr<scene::SMeshBuffer> m_rotation_mesh_buffer;
 

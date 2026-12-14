@@ -120,6 +120,11 @@ Hud::Hud(Client *client, LocalPlayer *player,
 	m_block_bounds_material.Thickness =
 			rangelim(g_settings->getS16("selectionbox_width"), 1, 5);
 
+	// Initialize m_entity_hitbox_material (show_entity_hitboxes)
+	m_entity_hitbox_material.MaterialType = video::EMT_SOLID;
+	m_entity_hitbox_material.Thickness =
+			rangelim(g_settings->getS16("selectionbox_width"), 1, 5);
+
 	// Prepare mesh for compass drawing
 	m_rotation_mesh_buffer.reset(new scene::SMeshBuffer());
 	auto *b = m_rotation_mesh_buffer.get();
@@ -1344,6 +1349,30 @@ void Hud::setSelectionPos(const v3f &pos, const v3s16 &camera_offset)
 	m_camera_offset = camera_offset;
 	m_selection_pos = pos;
 	m_selection_pos_with_offset = pos - intToFloat(camera_offset, BS);
+}
+
+void Hud::drawEntityHitboxes()
+{
+	if (m_entity_hitboxes.empty())
+		return;
+
+	driver->setMaterial(m_entity_hitbox_material);
+	const core::matrix4 oldtransform = driver->getTransform(video::ETS_WORLD);
+
+	core::matrix4 translate;
+	translate.setTranslation(-intToFloat(m_camera_offset, BS));
+	driver->setTransform(video::ETS_WORLD, translate);
+
+	// Hitboxes of entities in reach are red, the others are white.
+	static const video::SColor color_in_reach(255, 255, 40, 40);
+	static const video::SColor color_out_of_reach(255, 220, 220, 220);
+
+	for (const auto &hitbox : m_entity_hitboxes) {
+		driver->draw3DBox(hitbox.box,
+				hitbox.in_reach ? color_in_reach : color_out_of_reach);
+	}
+
+	driver->setTransform(video::ETS_WORLD, oldtransform);
 }
 
 void Hud::drawSelectionMesh()

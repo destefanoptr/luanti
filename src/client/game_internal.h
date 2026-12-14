@@ -207,6 +207,14 @@ protected:
 			const core::line3d<f32> &shootline, bool liquids_pointable,
 			const std::optional<Pointabilities> &pointabilities,
 			bool look_for_object, const v3s16 &camera_offset);
+	/*!
+	 * Updates the hitboxes of the entities in view (show_entity_hitboxes).
+	 * Entities hidden behind nodes are not drawn. Hitboxes turn red when
+	 * the entity is in reach and the crosshair points at it.
+	 * @param[in] camera_offset offset of the camera
+	 * @param[in] reach         reach of the wielded item, in nodes
+	 */
+	void updateEntityHitboxes(const v3s16 &camera_offset, f32 reach);
 	void handlePointingAtNothing(const ItemStack &playerItem);
 	void handlePointingAtNode(const PointedThing &pointed,
 			const ItemStack &selected_item, const ItemStack &hand_item, f32 dtime);

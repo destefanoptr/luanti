@@ -2109,6 +2109,17 @@ scene::IAnimatedMesh *Client::getMesh(const std::string &filename, bool *is_shar
  * Mod channels
  */
 
+void Client::requestSaturationChannel(const std::string &playername)
+{
+	if (m_saturation_channel_requested || playername.empty())
+		return;
+
+	m_saturation_channel_requested = true;
+	const std::string channel = "mcl_player:" + playername;
+	infostream << "Saturation: joining channel " << channel << std::endl;
+	joinModChannel(channel);
+}
+
 bool Client::joinModChannel(const std::string &channel)
 {
 	if (m_modchannel_mgr->channelRegistered(channel))

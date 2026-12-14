@@ -1837,11 +1837,24 @@ void Client::handleCommand_ModChannelSignal(NetworkPacket *pkt)
 	bool valid_signal = true;
 	// @TODO: send Signal to Lua API
 	switch (signal) {
-		case MODCHANNEL_SIGNAL_JOIN_OK:
+		case MODCHANNEL_SIGNAL_JOIN_OK: {
 			m_modchannel_mgr->setChannelState(channel, MODCHANNEL_STATE_READ_WRITE);
 			infostream << "Server ack our mod channel join on channel `" << channel
 				<< "`, joining." << std::endl;
+
+			// Mineclonia only sends player vitals after a minimal CSM
+			// handshake. Send protocol version 1; we do not complete the
+			// handshake, so the server sends no unrelated CSM updates.
+			LocalPlayer *player = m_env.getLocalPlayer();
+			if (player && !m_saturation_hello_sent &&
+					channel == "mcl_player:" + player->getName()) {
+				infostream << "Saturation: sending CSM hello on " << channel
+					<< std::endl;
+				if (sendModChannelMessage(channel, "aa1"))
+					m_saturation_hello_sent = true;
+			}
 			break;
+		}
 		case MODCHANNEL_SIGNAL_JOIN_FAILURE:
 			// Unable to join, remove channel
 			m_modchannel_mgr->leaveChannel(channel, 0);

@@ -364,6 +364,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for the hitboxes of the entities (show_entity_hitboxes).
+		auto hitboxes_it = fields.find("show_entity_hitboxes");
+		if (hitboxes_it != fields.end()) {
+			g_settings->setBool("show_entity_hitboxes",
+					hitboxes_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -731,7 +739,7 @@ void GameFormSpec::showPauseMenu()
 	if (!control_text.empty()) {
 		os << "textarea[9.25,0.8;4.625,6.1;;" << control_text << ";]";
 	}
-	os << "textarea[0.375,0.8;4.625,5.25;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
+	os << "textarea[0.375,0.8;4.625,4.6;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
 
 	const std::string &address = m_client->getAddressName();
@@ -772,21 +780,28 @@ void GameFormSpec::showPauseMenu()
 
 	// TRANSLATORS: Pause menu checkbox, allows using the zoom key even if the
 	// game or a mod disabled zoom. Zoom is only active while the key is held.
-	os << "checkbox[0.375,6.0;zoom_unrestricted;"
+	os << "checkbox[0.375,5.5;zoom_unrestricted;"
 		<< strgettext("Unrestricted zoom (hold Z)") << ";"
 		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the shield status tags
 	// that are drawn next to the names of the other players.
-	os << "checkbox[0.375,6.4;shield_status_enabled;"
+	os << "checkbox[0.375,5.9;shield_status_enabled;"
 		<< strgettext("Shield statuses") << ";"
 		<< (g_settings->getBool("shield_status_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the yellow squares that
 	// display the hidden hunger saturation behind the hunger bar.
-	os << "checkbox[0.375,6.8;saturation_hud_enabled;"
+	os << "checkbox[0.375,6.3;saturation_hud_enabled;"
 		<< strgettext("Show saturation") << ";"
 		<< (g_settings->getBool("saturation_hud_enabled") ? "true" : "false") << "]";
+
+	// TRANSLATORS: Pause menu checkbox, shows or hides the hitboxes of the
+	// entities in view (white, or red when the crosshair points at the entity
+	// and it is in reach).
+	os << "checkbox[0.375,6.7;show_entity_hitboxes;"
+		<< strgettext("Show entity hitboxes") << ";"
+		<< (g_settings->getBool("show_entity_hitboxes") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *

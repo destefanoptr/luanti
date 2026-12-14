@@ -25,6 +25,7 @@ void Draw3D::run(PipelineContext &context)
 	if (!context.show_hud)
 		return;
 	context.hud->drawBlockBounds();
+	context.hud->drawEntityHitboxes();
 	context.hud->drawSelectionMesh();
 }
 

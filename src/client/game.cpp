@@ -4,6 +4,7 @@
 
 #include "game_internal.h"
 
+#include <algorithm>
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
@@ -2135,13 +2136,30 @@ void Game::updatePauseState()
 void Game::updateLocalPlayerSaturation()
 {
 	LocalPlayer *player = client ? client->getEnv().getLocalPlayer() : nullptr;
-	if (!player || !server)
+	static bool logged_once = false;
+	if (!logged_once) {
+		logged_once = true;
+		infostream << "Saturation: update called, server=" << (server != nullptr)
+			<< ", player=" << (player ? player->getName() : "null")
+			<< ", enabled=" << g_settings->getBool("saturation_hud_enabled")
+			<< std::endl;
+	}
+	if (!player)
 		return;
 
 	if (!g_settings->getBool("saturation_hud_enabled")) {
 		player->saturation = -1.0f;
 		return;
 	}
+
+	// On remote servers the value arrives through Mineclonia's CSM
+	// channel. Ask for it once; singleplayer/host servers simply ignore
+	// the request and use the in-process data below.
+	if (!server)
+		client->requestSaturationChannel(player->getName());
+
+	if (!server)
+		return;
 
 	RemotePlayer *rplayer = server->getEnv().getPlayer(player->getName());
 	PlayerSAO *sao = rplayer ? rplayer->getPlayerSAO() : nullptr;
@@ -2160,6 +2178,12 @@ void Game::updateLocalPlayerSaturation()
 inline void Game::step(f32 dtime)
 {
 	ZoneScoped;
+	static bool step_logged_once = false;
+	if (!step_logged_once) {
+		step_logged_once = true;
+		infostream << "Saturation: Game::step started, server="
+			<< (server != nullptr) << std::endl;
+	}
 
 	if (server) {
 		float fps_max = !device->isWindowFocused() && simple_singleplayer_mode ?
@@ -2786,6 +2810,9 @@ void Game::processPlayerInteraction(f32 dtime, bool show_hud)
 	// but the halo rendering code is already inefficient so there's no point in optimizing it here
 	hud->updateSelectionMesh(camera_offset);
 
+	// Update the hitboxes of the entities in view
+	updateEntityHitboxes(camera_offset, d);
+
 	// Allow digging again if button is not pressed
 	if (runData.digging_blocked && !isKeyDown(KeyType::DIG))
 		runData.digging_blocked = false;
@@ -2960,6 +2987,66 @@ PointedThing Game::updatePointedThing(
 	return result;
 }
 
+
+void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
+{
+	hud->clearEntityHitboxes();
+
+	if (!g_settings->getBool("show_entity_hitboxes"))
+		return;
+
+	ClientEnvironment &env = client->getEnv();
+	const v3f camera_pos = camera->getPosition();
+
+	// Only look at the nearest entities, to keep the raycasts cheap
+	static constexpr f32 max_distance = 64.0f * BS;
+	static constexpr size_t max_entities = 64;
+
+	std::vector<DistanceSortedActiveObject> objects;
+	env.getActiveObjects(camera_pos, max_distance, objects);
+	if (objects.size() > max_entities) {
+		std::sort(objects.begin(), objects.end());
+		objects.erase(objects.begin() + max_entities, objects.end());
+	}
+
+	auto is_frustum_culled = camera->getFrustumCuller();
+	const f32 reach_distance = reach * BS;
+
+	for (const auto &entry : objects) {
+		ClientActiveObject *obj = entry.obj;
+		if (!obj || obj->isLocalPlayer())
+			continue;
+
+		aabb3f box{{0.0f, 0.0f, 0.0f}};
+		if (!obj->getSelectionBox(&box))
+			continue;
+
+		const v3f obj_pos = obj->getPosition();
+		const v3f center = obj_pos + box.getCenter();
+
+		// Only show what is in view
+		if (is_frustum_culled(obj_pos, box.getExtent().getLength() / 2))
+			continue;
+
+		// Only show what is not hidden behind nodes
+		const f32 distance = (center - camera_pos).getLength();
+		RaycastState state(core::line3d<f32>(camera_pos, center),
+				false, false, std::nullopt);
+		PointedThing pointed;
+		env.continueRaycast(&state, &pointed);
+		if (pointed.type == POINTEDTHING_NODE &&
+				std::sqrt(pointed.distanceSq) < distance - 0.5f * BS)
+			continue;
+
+		// Red only when the entity is in reach and the crosshair points at it
+		const bool in_reach = obj == runData.selected_object &&
+				distance <= reach_distance;
+
+		box.MinEdge += obj_pos;
+		box.MaxEdge += obj_pos;
+		hud->addEntityHitbox(box, in_reach);
+	}
+}
 
 void Game::handlePointingAtNothing(const ItemStack &playerItem)
 {

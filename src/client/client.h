@@ -442,6 +442,9 @@ public:
 
 	bool joinModChannel(const std::string &channel) override;
 	bool leaveModChannel(const std::string &channel) override;
+	//! Join Mineclonia's per-player channel and start the minimal
+	//! handshake needed to receive the hidden saturation value.
+	void requestSaturationChannel(const std::string &playername);
 	bool sendModChannelMessage(const std::string &channel,
 			const std::string &message) override;
 	ModChannel *getModChannel(const std::string &channel) override;
@@ -637,4 +640,7 @@ private:
 	u32 m_csm_restriction_noderange = 8;
 
 	std::unique_ptr<ModChannelMgr> m_modchannel_mgr;
+
+	bool m_saturation_channel_requested = false;
+	bool m_saturation_hello_sent = false;
 };
