@@ -84,6 +84,8 @@ fake_function() {
 	gettext("Key for toggling the display of the profiler. Used for development.");
 	gettext("Toggle block bounds");
 	gettext("Key for toggling the display of mapblock boundaries.");
+	gettext("Toggle Aux1 key mode");
+	gettext("Key for switching the \"Aux1\" key between toggle and hold mode.\nThis toggles the \"toggle_aux1_key\" setting.");
 	gettext("Toggle camera mode");
 	gettext("Increase view range");
 	gettext("Decrease view range");

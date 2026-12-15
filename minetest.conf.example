@@ -304,6 +304,12 @@
 #    type: key
 # keymap_toggle_block_bounds =
 
+#    Key for switching the "Aux1" key between toggle and hold mode.
+#    This toggles the "toggle_aux1_key" setting.
+#    See https://docs.luanti.org/for-players/controls/
+#    type: key
+# keymap_toggle_aux1_mode =
+
 #    Key for switching between "block_speed_interval_1" and
 #    "block_speed_interval_2". When no key is set, the two intervals are unused.
 #    See https://docs.luanti.org/for-players/controls/

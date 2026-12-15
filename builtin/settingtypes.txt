@@ -272,6 +272,10 @@ keymap_toggle_profiler (Toggle profiler) key SYSTEM_SCANCODE_63
 #    Key for toggling the display of mapblock boundaries.
 keymap_toggle_block_bounds (Toggle block bounds) key
 
+#    Key for switching the "Aux1" key between toggle and hold mode.
+#    This toggles the "toggle_aux1_key" setting.
+keymap_toggle_aux1_mode (Toggle Aux1 key mode) key
+
 #    Key for switching between "block_speed_interval_1" and
 #    "block_speed_interval_2". When no key is set, the two intervals are unused.
 block_speed_shortcut (Switch block repetition interval) key

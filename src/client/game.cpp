@@ -1520,6 +1520,13 @@ void Game::processKeyInput()
 		toggleBlockBounds();
 	} else if (wasKeyPressed(KeyType::TOGGLE_HUD)) {
 		m_game_ui->toggleHud();
+	} else if (wasKeyPressed(KeyType::TOGGLE_AUX1_MODE)) {
+		bool new_toggle_aux1 = !m_cache_toggle_aux1_key;
+		g_settings->setBool("toggle_aux1_key", new_toggle_aux1);
+		// Avoid a stale toggled state carrying over between modes
+		client->getEnv().getLocalPlayer()->control.aux1 = false;
+		m_game_ui->showTranslatedStatusText(new_toggle_aux1 ?
+				"Aux1 key mode: toggle" : "Aux1 key mode: hold");
 	} else if (wasKeyPressed(KeyType::MINIMAP)) {
 		toggleMinimap(isKeyDown(KeyType::SNEAK));
 	} else if (wasKeyPressed(KeyType::FULL_MAP)) {

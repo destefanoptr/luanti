@@ -69,6 +69,7 @@ void MyEventReceiver::reloadKeybindings()
 	keybindings[KeyType::SCREENSHOT] = getKeySetting("keymap_screenshot");
 	keybindings[KeyType::TOGGLE_BLOCK_BOUNDS] = getKeySetting("keymap_toggle_block_bounds");
 	keybindings[KeyType::TOGGLE_HUD] = getKeySetting("keymap_toggle_hud");
+	keybindings[KeyType::TOGGLE_AUX1_MODE] = getKeySetting("keymap_toggle_aux1_mode");
 	keybindings[KeyType::TOGGLE_CHAT] = getKeySetting("keymap_toggle_chat");
 	keybindings[KeyType::TOGGLE_FOG] = getKeySetting("keymap_toggle_fog");
 	keybindings[KeyType::TOGGLE_UPDATE_CAMERA] = getKeySetting("keymap_toggle_update_camera");
