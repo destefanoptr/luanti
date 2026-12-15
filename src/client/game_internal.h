@@ -359,6 +359,8 @@ private:
 	irr_ptr<Clouds> clouds;
 	irr_ptr<Sky> sky;
 	Hud *hud = nullptr;
+	// True when the current render pipeline includes post-processing
+	bool m_pipeline_post_processing = false;
 	Minimap *mapper = nullptr;
 	GameFormSpec m_game_formspec;
 

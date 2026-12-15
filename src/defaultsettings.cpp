@@ -270,6 +270,8 @@ void set_default_settings()
 	settings->setDefault("smooth_lighting", "true");
 	// Client-side fullbright (toggle in the pause menu)
 	settings->setDefault("fullbright", "false");
+	// Client-side light motion blur (toggle in the pause menu)
+	settings->setDefault("motion_blur", "false");
 	settings->setDefault("performance_tradeoffs", "false");
 	settings->setDefault("array_texture_max", "65535");
 	settings->setDefault("lighting_alpha", "0.0");

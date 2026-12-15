@@ -378,6 +378,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for the light motion blur (motion_blur).
+		auto motion_blur_it = fields.find("motion_blur");
+		if (motion_blur_it != fields.end()) {
+			g_settings->setBool("motion_blur",
+					motion_blur_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -745,7 +753,7 @@ void GameFormSpec::showPauseMenu()
 	if (!control_text.empty()) {
 		os << "textarea[9.25,0.8;4.625,6.1;;" << control_text << ";]";
 	}
-	os << "textarea[0.375,0.8;4.625,4.6;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
+	os << "textarea[0.375,0.8;4.625,4.2;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
 
 	const std::string &address = m_client->getAddressName();
@@ -783,6 +791,11 @@ void GameFormSpec::showPauseMenu()
 		}
 	}
 	os << ";]";
+
+	// TRANSLATORS: Pause menu checkbox, adds a light motion blur to the image.
+	os << "checkbox[0.375,5.1;motion_blur;"
+		<< strgettext("Motion blur") << ";"
+		<< (g_settings->getBool("motion_blur") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, draws everything at full brightness
 	// like a fullbright mod, so caves and the night are not dark.

@@ -106,6 +106,7 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 
 	static const u8 TEXTURE_MSAA_COLOR = 7;
 	static const u8 TEXTURE_MSAA_DEPTH = 8;
+	static const u8 TEXTURE_MOTION_BLUR = 9;
 
 	static const u8 TEXTURE_SCALE_DOWN = 10;
 	static const u8 TEXTURE_SCALE_UP = 20;
@@ -164,6 +165,7 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 	}
 
 	buffer->setTexture(TEXTURE_COLOR, scale, "3d_render", color_format);
+	buffer->setTexture(TEXTURE_MOTION_BLUR, scale, "motion_blur", color_format);
 	buffer->setTexture(TEXTURE_EXPOSURE_1, core::dimension2du(1,1), "exposure_1", color_format, /*clear:*/ true);
 	buffer->setTexture(TEXTURE_EXPOSURE_2, core::dimension2du(1,1), "exposure_2", color_format, /*clear:*/ true);
 	buffer->setTexture(TEXTURE_DEPTH, scale, "3d_depthmap", depth_format);
@@ -289,6 +291,19 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 		effect->setBilinearFilter(0, true);
 		effect->setRenderSource(buffer);
 		effect->setRenderTarget(pipeline->createOwned<TextureBufferOutput>(buffer, TEXTURE_FXAA));
+	}
+
+	// Motion blur (client-side, toggled by the "motion_blur" setting). This is
+	// always part of the pipeline; the shader does nothing when the uniform is
+	// zero. It smears the image in the direction of the camera rotation.
+	{
+		shader_id = client->getShaderSource()->getShaderRaw("motion_blur");
+		auto motion_blur = pipeline->addStep<PostProcessingStep>(shader_id,
+				std::vector<u8> { final_stage_source });
+		motion_blur->setBilinearFilter(0, true);
+		motion_blur->setRenderSource(buffer);
+		motion_blur->setRenderTarget(pipeline->createOwned<TextureBufferOutput>(buffer, TEXTURE_MOTION_BLUR));
+		final_stage_source = TEXTURE_MOTION_BLUR;
 	}
 
 	// final merge

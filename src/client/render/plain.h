@@ -81,6 +81,10 @@ private:
 	RenderTarget *m_target;
 };
 
+// True when the 3D scene must go through the post-processing pipeline
+// (enable_post_processing or client-side motion_blur).
+bool usePostProcessingPipeline();
+
 std::unique_ptr<RenderStep> create3DStage(Client *client, v2f scale);
 RenderStep* addUpscaling(RenderPipeline *pipeline, RenderStep *previousStep, v2f downscale_factor, Client *client);
 

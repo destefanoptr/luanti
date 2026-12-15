@@ -841,6 +841,14 @@ shadow_sky_body_orbit_tilt (Sky Body Orbit Tilt) float 0.0 -60.0 60.0
 #    Enables the post processing pipeline.
 enable_post_processing (Enable Post Processing) bool true
 
+#    Adds a light motion blur to the 3D scene that smears the image in the
+#    direction of the camera rotation, like the motion blur mods used for PvP
+#    in Minecraft. This only changes the local rendering, so it works on all
+#    servers.
+#
+#    Requires: enable_post_processing
+motion_blur (Motion blur) bool false
+
 #    Enables Hable's 'Uncharted 2' filmic tone mapping.
 #    Simulates the tone curve of photographic film and how this approximates the
 #    appearance of high dynamic range images. Mid-range contrast is slightly

@@ -100,10 +100,16 @@ void UpscaleStep::run(PipelineContext &context)
 			core::rect<s32>(0, 0, lowres->getSize().Width, lowres->getSize().Height));
 }
 
+bool usePostProcessingPipeline()
+{
+	return g_settings->getBool("enable_post_processing") ||
+			g_settings->getBool("motion_blur");
+}
+
 std::unique_ptr<RenderStep> create3DStage(Client *client, v2f scale)
 {
 	RenderStep *step = new Draw3D();
-	if (g_settings->getBool("enable_post_processing")) {
+	if (usePostProcessingPipeline()) {
 		RenderPipeline *pipeline = new RenderPipeline();
 		pipeline->addStep(pipeline->own(std::unique_ptr<RenderStep>(step)));
 
@@ -129,7 +135,7 @@ RenderStep* addUpscaling(RenderPipeline *pipeline, RenderStep *previousStep, v2f
 		return previousStep;
 
 	// post-processing pipeline takes care of rescaling
-	if (g_settings->getBool("enable_post_processing"))
+	if (usePostProcessingPipeline())
 		return previousStep;
 
 	auto driver = client->getSceneManager()->getVideoDriver();

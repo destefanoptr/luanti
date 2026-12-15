@@ -9,6 +9,7 @@
 #include <csignal>
 #include <cstdlib>
 #include "client/gameui.h"
+#include "client/render/plain.h"
 #include "client/inputhandler.h"
 #include "client/texturepaths.h"
 #include "client/keys.h"
@@ -106,6 +107,14 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float> m_saturation_pixel{"saturation"};
 	CachedPixelShaderSetting<float> m_fullbright_pixel{"f_fullbright"};
 	bool m_fullbright;
+	CachedPixelShaderSetting<float, 2> m_motion_blur_pixel{"motionBlur"};
+	CachedPixelShaderSetting<float, 2> m_motion_blur_tan_half_fov_pixel{"motionBlurTanHalfFov"};
+	bool m_motion_blur;
+	bool m_has_prev_camera_dir = false;
+	v3f m_prev_camera_dir;
+	float m_last_motion_frame = -1.0f;
+	v2f m_motion_blur_vec;
+	v2f m_motion_blur_tan_half_fov{0.5f, 0.5f};
 	bool m_volumetric_light_enabled;
 	CachedPixelShaderSetting<float, 3>
 		m_sun_position_pixel{"sunPositionScreen"};
@@ -116,9 +125,10 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float>
 		m_volumetric_light_strength_pixel{"volumetricLightStrength"};
 
-	static constexpr std::array<const char*, 2> SETTING_CALLBACKS = {
+	static constexpr std::array<const char*, 3> SETTING_CALLBACKS = {
 		"exposure_compensation",
 		"fullbright",
+		"motion_blur",
 	};
 
 public:
@@ -128,6 +138,11 @@ public:
 			m_user_exposure_compensation = g_settings->getFloat("exposure_compensation", -1.0f, 1.0f);
 		else if (name == "fullbright")
 			m_fullbright = g_settings->getBool("fullbright");
+		else if (name == "motion_blur") {
+			m_motion_blur = g_settings->getBool("motion_blur");
+			if (!m_motion_blur)
+				m_motion_blur_vec = v2f(0.0f);
+		}
 	}
 
 	static void settingsCallback(const std::string &name, void *userdata)
@@ -146,6 +161,7 @@ public:
 
 		m_user_exposure_compensation = g_settings->getFloat("exposure_compensation", -1.0f, 1.0f);
 		m_fullbright = g_settings->getBool("fullbright");
+		m_motion_blur = g_settings->getBool("motion_blur");
 		m_bloom_enabled = g_settings->getBool("enable_bloom");
 		m_volumetric_light_enabled = g_settings->getBool("enable_volumetric_lighting") && m_bloom_enabled;
 		m_crack_animation_length_i = game->crack_animation_length;
@@ -224,6 +240,57 @@ public:
 
 		float fullbright = m_fullbright ? 1.0f : 0.0f;
 		m_fullbright_pixel.set(&fullbright, services);
+
+		// Light motion blur: blur along the camera rotation of this frame.
+		{
+			float frame_time = m_client->getAnimationTime();
+			if (frame_time != m_last_motion_frame) {
+				m_last_motion_frame = frame_time;
+				Camera *camera = m_client->getCamera();
+				v2f target;
+				if (camera) {
+					const f32 tan_half_x = std::max(std::tan(camera->getFovX() * 0.5f), 1e-4f);
+					const f32 tan_half_y = std::max(std::tan(camera->getFovY() * 0.5f), 1e-4f);
+					m_motion_blur_tan_half_fov = v2f(tan_half_x, tan_half_y);
+
+					v3f dir = camera->getDirection();
+					if (dir.getLength() > 1e-6f)
+						dir.normalize();
+
+					if (m_motion_blur && m_has_prev_camera_dir) {
+						const v3f world_up(0.0f, 1.0f, 0.0f);
+						v3f right = world_up.crossProduct(dir);
+						if (right.getLength() > 1e-6f)
+							right.normalize();
+						v3f cam_up = dir.crossProduct(right);
+						if (cam_up.getLength() > 1e-6f)
+							cam_up.normalize();
+
+						// Image motion at the screen center for this frame's camera
+						// rotation: positive X moves right, positive Y moves up.
+						target = v2f(
+							m_prev_camera_dir.dotProduct(right),
+							m_prev_camera_dir.dotProduct(cam_up));
+						// Shutter factor: 180 degree shutter = half a frame.
+						target *= 0.5f;
+
+						// Smooth changes so the blur does not flicker frame to frame.
+						f32 dt = std::max(m_client->getAnimationDelta(), 0.0f);
+						f32 k = 1.0f - std::exp(-dt * 25.0f);
+						m_motion_blur_vec += (target - m_motion_blur_vec) * k;
+					}
+
+					m_prev_camera_dir = dir;
+					m_has_prev_camera_dir = true;
+				} else {
+					m_motion_blur_vec = v2f(0.0f);
+				}
+			}
+
+			v2f motion_blur = m_motion_blur ? m_motion_blur_vec : v2f(0.0f);
+			m_motion_blur_pixel.set(motion_blur, services);
+			m_motion_blur_tan_half_fov_pixel.set(m_motion_blur_tan_half_fov, services);
+		}
 
 		if (m_volumetric_light_enabled) {
 			// Map directional light to screen space
@@ -477,6 +544,7 @@ bool Game::startup(volatile std::sig_atomic_t *kill,
 		return false;
 
 	m_rendering_engine->initialize(client, hud);
+	m_pipeline_post_processing = usePostProcessingPipeline();
 
 	m_game_formspec.init(client, m_rendering_engine, input);
 
@@ -2219,6 +2287,17 @@ void Game::updateLocalPlayerSaturation()
 inline void Game::step(f32 dtime)
 {
 	ZoneScoped;
+
+	// The motion blur pass lives in the post-processing pipeline, which may be
+	// enabled at runtime by its pause menu checkbox even if
+	// enable_post_processing is off. Rebuild the pipeline when the need for it
+	// changes.
+	const bool want_post_processing = usePostProcessingPipeline();
+	if (want_post_processing != m_pipeline_post_processing) {
+		m_pipeline_post_processing = want_post_processing;
+		m_rendering_engine->finalize();
+		m_rendering_engine->initialize(client, hud);
+	}
 	if (server) {
 		float fps_max = !device->isWindowFocused() && simple_singleplayer_mode ?
 				g_settings->getFloat("fps_max_unfocused") :
