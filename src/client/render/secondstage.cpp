@@ -111,16 +111,22 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 	static const u8 TEXTURE_SCALE_DOWN = 10;
 	static const u8 TEXTURE_SCALE_UP = 20;
 
+	// The pipeline can also be used only for the client-side motion blur when
+	// enable_post_processing is off. In that case do not add any decorative
+	// effects (bloom, volumetric lighting, exposure, FXAA, AA): keep it light
+	// and only run the motion blur pass.
+	const bool pp_enabled = g_settings->getBool("enable_post_processing");
+
 	// because bloom_format is floating point
 	const bool bloom_available = driver->queryFeature(video::EVDF_RENDER_TO_FLOAT_TEXTURE);
-	const bool enable_bloom = g_settings->getBool("enable_bloom") && bloom_available;
-	const bool enable_volumetric_light = g_settings->getBool("enable_volumetric_lighting") && enable_bloom;
-	const bool enable_auto_exposure = g_settings->getBool("enable_auto_exposure") && bloom_available;
-	if (g_settings->getBool("enable_bloom") && !bloom_available) {
+	const bool enable_bloom = pp_enabled && g_settings->getBool("enable_bloom") && bloom_available;
+	const bool enable_volumetric_light = pp_enabled && g_settings->getBool("enable_volumetric_lighting") && enable_bloom;
+	const bool enable_auto_exposure = pp_enabled && g_settings->getBool("enable_auto_exposure") && bloom_available;
+	if (pp_enabled && g_settings->getBool("enable_bloom") && !bloom_available) {
 		warningstream << "Ignoring configured bloom since it's not supported by "
 			"the current video driver." << std::endl;
 	}
-	if (g_settings->getBool("enable_auto_exposure") && !bloom_available) {
+	if (pp_enabled && g_settings->getBool("enable_auto_exposure") && !bloom_available) {
 		warningstream << "Ignoring configured auto exposure since it's not supported by "
 			"the current video driver." << std::endl;
 	}
@@ -140,14 +146,14 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 	// since that's what we use and what Irrlicht allows us to use.
 
 	const bool msaa_available = driver->queryFeature(video::EVDF_TEXTURE_MULTISAMPLE);
-	const bool enable_msaa = antialiasing == "fsaa" && msaa_available;
-	if (antialiasing == "fsaa" && !msaa_available) {
+	const bool enable_msaa = pp_enabled && antialiasing == "fsaa" && msaa_available;
+	if (pp_enabled && antialiasing == "fsaa" && !msaa_available) {
 		warningstream << "Ignoring configured FSAA since it's not supported in "
 			"combination with post-processing by the current video driver." << std::endl;
 	}
 
-	const bool enable_ssaa = antialiasing == "ssaa";
-	const bool enable_fxaa = g_settings->getBool("fxaa");
+	const bool enable_ssaa = pp_enabled && antialiasing == "ssaa";
+	const bool enable_fxaa = pp_enabled && g_settings->getBool("fxaa");
 
 	verbosestream << "addPostProcessing(): AA = "
 		<< (enable_msaa ? "msaa" : enable_ssaa ? "ssaa" : "none")
@@ -293,10 +299,10 @@ RenderStep *addPostProcessing(RenderPipeline *pipeline, RenderStep *previousStep
 		effect->setRenderTarget(pipeline->createOwned<TextureBufferOutput>(buffer, TEXTURE_FXAA));
 	}
 
-	// Motion blur (client-side, toggled by the "motion_blur" setting). This is
-	// always part of the pipeline; the shader does nothing when the uniform is
-	// zero. It smears the image in the direction of the camera rotation.
-	{
+	// Motion blur (client-side, toggled by the "motion_blur" setting). Only add
+	// the pass when enabled, so no extra full-screen shader runs otherwise. It
+	// smears the image in the direction of the camera rotation.
+	if (g_settings->getBool("motion_blur")) {
 		shader_id = client->getShaderSource()->getShaderRaw("motion_blur");
 		auto motion_blur = pipeline->addStep<PostProcessingStep>(shader_id,
 				std::vector<u8> { final_stage_source });

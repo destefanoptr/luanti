@@ -205,7 +205,11 @@ public:
 
 	void onGenerate(const std::string &name, ShaderConstants &constants) override
 	{
-		constants["ENABLE_TONE_MAPPING"] = g_settings->getBool("tone_mapping") ? 1 : 0;
+		// When post-processing is off, the pipeline may still run only for the
+		// motion blur. Do not enable decorative post effects in that case.
+		const bool pp_enabled = g_settings->getBool("enable_post_processing");
+
+		constants["ENABLE_TONE_MAPPING"] = (pp_enabled && g_settings->getBool("tone_mapping")) ? 1 : 0;
 
 		if (g_settings->getBool("enable_dynamic_shadows")) {
 			constants["ENABLE_DYNAMIC_SHADOWS"] = 1;
@@ -234,25 +238,25 @@ public:
 			constants["SOFTSHADOWRADIUS"] = shadow_soft_radius;
 		}
 
-		if (g_settings->getBool("enable_bloom")) {
+		if (pp_enabled && g_settings->getBool("enable_bloom")) {
 			constants["ENABLE_BLOOM"] = 1;
 			if (g_settings->getBool("enable_bloom_debug"))
 				constants["ENABLE_BLOOM_DEBUG"] = 1;
 		}
 
-		if (g_settings->getBool("enable_auto_exposure"))
+		if (pp_enabled && g_settings->getBool("enable_auto_exposure"))
 			constants["ENABLE_AUTO_EXPOSURE"] = 1;
 
-		if (g_settings->get("antialiasing") == "ssaa") {
+		if (pp_enabled && g_settings->get("antialiasing") == "ssaa") {
 			constants["ENABLE_SSAA"] = 1;
 			u16 ssaa_scale = std::max<u16>(2, g_settings->getU16("fsaa"));
 			constants["SSAA_SCALE"] = (float)ssaa_scale;
 		}
 
-		if (g_settings->getBool("debanding"))
+		if (pp_enabled && g_settings->getBool("debanding"))
 			constants["ENABLE_DITHERING"] = 1;
 
-		if (g_settings->getBool("enable_volumetric_lighting"))
+		if (pp_enabled && g_settings->getBool("enable_volumetric_lighting"))
 			constants["VOLUMETRIC_LIGHT"] = 1;
 	}
 };

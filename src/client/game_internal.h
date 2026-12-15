@@ -361,6 +361,7 @@ private:
 	Hud *hud = nullptr;
 	// True when the current render pipeline includes post-processing
 	bool m_pipeline_post_processing = false;
+	bool m_pipeline_motion_blur = false;
 	Minimap *mapper = nullptr;
 	GameFormSpec m_game_formspec;
 

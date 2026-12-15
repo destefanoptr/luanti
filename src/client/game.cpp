@@ -100,6 +100,7 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 			"compensationFactor"
 		}};
 	float m_user_exposure_compensation;
+	bool m_post_processing_enabled;
 	bool m_bloom_enabled;
 	CachedPixelShaderSetting<float> m_bloom_intensity_pixel{"bloomIntensity"};
 	CachedPixelShaderSetting<float> m_bloom_strength_pixel{"bloomStrength"};
@@ -125,10 +126,11 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
 	CachedPixelShaderSetting<float>
 		m_volumetric_light_strength_pixel{"volumetricLightStrength"};
 
-	static constexpr std::array<const char*, 3> SETTING_CALLBACKS = {
+	static constexpr std::array<const char*, 4> SETTING_CALLBACKS = {
 		"exposure_compensation",
 		"fullbright",
 		"motion_blur",
+		"enable_post_processing",
 	};
 
 public:
@@ -142,6 +144,8 @@ public:
 			m_motion_blur = g_settings->getBool("motion_blur");
 			if (!m_motion_blur)
 				m_motion_blur_vec = v2f(0.0f);
+		} else if (name == "enable_post_processing") {
+			m_post_processing_enabled = g_settings->getBool("enable_post_processing");
 		}
 	}
 
@@ -160,9 +164,10 @@ public:
 			g_settings->registerChangedCallback(name, settingsCallback, this);
 
 		m_user_exposure_compensation = g_settings->getFloat("exposure_compensation", -1.0f, 1.0f);
+		m_post_processing_enabled = g_settings->getBool("enable_post_processing");
 		m_fullbright = g_settings->getBool("fullbright");
 		m_motion_blur = g_settings->getBool("motion_blur");
-		m_bloom_enabled = g_settings->getBool("enable_bloom");
+		m_bloom_enabled = m_post_processing_enabled && g_settings->getBool("enable_bloom");
 		m_volumetric_light_enabled = g_settings->getBool("enable_volumetric_lighting") && m_bloom_enabled;
 		m_crack_animation_length_i = game->crack_animation_length;
 	}
@@ -222,7 +227,7 @@ public:
 			exposure_params.speed_dark_bright,
 			exposure_params.speed_bright_dark,
 			exposure_params.center_weight_power,
-			powf(2.f, m_user_exposure_compensation)
+			powf(2.f, m_post_processing_enabled ? m_user_exposure_compensation : 0.f)
 		};
 		m_exposure_params_pixel.set(exposure_buffer.data(), services);
 
@@ -545,6 +550,7 @@ bool Game::startup(volatile std::sig_atomic_t *kill,
 
 	m_rendering_engine->initialize(client, hud);
 	m_pipeline_post_processing = usePostProcessingPipeline();
+	m_pipeline_motion_blur = g_settings->getBool("motion_blur");
 
 	m_game_formspec.init(client, m_rendering_engine, input);
 
@@ -2293,8 +2299,11 @@ inline void Game::step(f32 dtime)
 	// enable_post_processing is off. Rebuild the pipeline when the need for it
 	// changes.
 	const bool want_post_processing = usePostProcessingPipeline();
-	if (want_post_processing != m_pipeline_post_processing) {
+	const bool want_motion_blur = g_settings->getBool("motion_blur");
+	if (want_post_processing != m_pipeline_post_processing ||
+			want_motion_blur != m_pipeline_motion_blur) {
 		m_pipeline_post_processing = want_post_processing;
+		m_pipeline_motion_blur = want_motion_blur;
 		m_rendering_engine->finalize();
 		m_rendering_engine->initialize(client, hud);
 	}

@@ -845,8 +845,8 @@ enable_post_processing (Enable Post Processing) bool true
 #    direction of the camera rotation, like the motion blur mods used for PvP
 #    in Minecraft. This only changes the local rendering, so it works on all
 #    servers.
-#
-#    Requires: enable_post_processing
+#    It works even when enable_post_processing is off and only runs the blur
+#    pass, without enabling bloom, volumetric lighting or other post effects.
 motion_blur (Motion blur) bool false
 
 #    Enables Hable's 'Uncharted 2' filmic tone mapping.

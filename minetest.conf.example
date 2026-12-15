@@ -988,6 +988,8 @@
 #    direction of the camera rotation, like the motion blur mods used for PvP
 #    in Minecraft. This only changes the local rendering, so it works on all
 #    servers.
+#    It works even when enable_post_processing is off and only runs the blur
+#    pass, without enabling bloom, volumetric lighting or other post effects.
 #    type: bool
 # motion_blur = false
 
