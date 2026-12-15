@@ -26,6 +26,7 @@
 #include "gui/guiOpenURL.h"
 #include "gui/guiVolumeChange.h"
 #include "localplayer.h"
+#include "spotify.h"
 #include "util/string.h"
 
 /*
@@ -171,6 +172,24 @@ static std::string trimWaypointName(std::string name)
 		return "";
 	size_t last = name.find_last_not_of(whitespace);
 	return name.substr(first, last - first + 1);
+}
+
+static std::string escapeFormspecText(const std::string &text)
+{
+	std::string out = text;
+	str_formspec_escape(out);
+	return out;
+}
+
+static std::string truncateUtf8(const std::string &text, size_t max_bytes)
+{
+	if (text.size() <= max_bytes)
+		return text;
+	size_t len = max_bytes;
+	while (len > 0 && len < text.size() &&
+			((unsigned char)text[len] & 0xC0) == 0x80)
+		--len;
+	return text.substr(0, len) + "...";
 }
 
 struct ArmorHudFormspecHandler : public TextDest
@@ -334,7 +353,7 @@ private:
 
 struct HardcodedPauseFormspecHandler : public TextDest
 {
-	HardcodedPauseFormspecHandler()
+	explicit HardcodedPauseFormspecHandler(GameFormSpec *form) : m_form(form)
 	{
 		m_formname = "MT_PAUSE_MENU";
 	}
@@ -428,7 +447,70 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			g_gamecallback->changePassword();
 			return;
 		}
+
+		if (fields.find("btn_spotify_connect") != fields.end() ||
+				fields.find("btn_spotify_setup") != fields.end()) {
+			m_form->openSpotifySetup();
+			return;
+		}
+
+		if (fields.find("btn_spotify_prev") != fields.end()) {
+			m_form->spotifyPrevious();
+			return;
+		}
+
+		if (fields.find("btn_spotify_playpause") != fields.end()) {
+			m_form->spotifyPlayPause();
+			return;
+		}
+
+		if (fields.find("btn_spotify_next") != fields.end()) {
+			m_form->spotifyNext();
+			return;
+		}
 	}
+
+	GameFormSpec *m_form = nullptr;
+};
+
+struct SpotifyFormspecHandler : public TextDest
+{
+	explicit SpotifyFormspecHandler(GameFormSpec *form) : m_form(form)
+	{
+		m_formname = "MT_SPOTIFY";
+	}
+
+	void gotText(const StringMap &fields) override
+	{
+		auto client_it = fields.find("spotify_client_id");
+		auto redirect_it = fields.find("spotify_redirect");
+
+		if (fields.find("btn_spotify_login") != fields.end()) {
+			m_form->spotifyBeginAuth(client_it != fields.end()
+					? client_it->second : "");
+			return;
+		}
+
+		if (fields.find("btn_spotify_finish") != fields.end()) {
+			if (client_it != fields.end())
+				m_form->spotifySetClientId(client_it->second);
+			m_form->spotifyCompleteAuth(redirect_it != fields.end()
+					? redirect_it->second : "");
+			return;
+		}
+
+		if (fields.find("btn_spotify_disconnect") != fields.end()) {
+			m_form->spotifyDisconnect();
+			return;
+		}
+
+		if (fields.find("btn_spotify_back") != fields.end()) {
+			m_form->returnToPauseMenu();
+			return;
+		}
+	}
+
+	GameFormSpec *m_form = nullptr;
 };
 
 struct LegacyDeathFormspecHandler : public TextDest
@@ -507,6 +589,13 @@ public:
 
 //// GameFormSpec
 
+GameFormSpec::GameFormSpec() = default;
+
+GameFormSpec::~GameFormSpec()
+{
+	reset();
+}
+
 void GameFormSpec::init(Client *client, RenderingEngine *rendering_engine, InputHandler *input)
 {
 	m_client = client;
@@ -514,6 +603,7 @@ void GameFormSpec::init(Client *client, RenderingEngine *rendering_engine, Input
 	m_input = input;
 	m_pause_script = std::make_unique<PauseMenuScripting>(client);
 	m_pause_script->loadBuiltin();
+	m_spotify = std::make_unique<SpotifyClient>(client);
 
 	// Make sure any remaining game callback requests are cleared out.
 	*g_gamecallback = MainGameCallback();
@@ -670,7 +760,7 @@ void GameFormSpec::showPlayerInventory(const std::string *fs_override)
 
 #define SIZE_TAG "size[14.25,7.275,true]" // Fixed size (ignored in touchscreen mode)
 
-void GameFormSpec::showPauseMenu()
+void GameFormSpec::showPauseMenu(bool preserve_focus)
 {
 	std::string control_text;
 
@@ -750,8 +840,83 @@ void GameFormSpec::showPauseMenu()
 		<< strgettext("Exit to OS") << "]";
 
 	os << "container_end[]";
-	if (!control_text.empty()) {
-		os << "textarea[9.25,0.8;4.625,6.1;;" << control_text << ";]";
+
+	// Keep the touch controls hint above the Spotify panel if needed.
+	const bool compact_spotify = !control_text.empty();
+	if (compact_spotify) {
+		os << "textarea[9.25,0.8;4.625,1.85;;" << control_text << ";]";
+	}
+
+	// Spotify panel on the right side of the pause menu.
+	const float spotify_x = 9.25f;
+	const float spotify_w = 4.625f;
+	const float spotify_y = compact_spotify ? 2.75f : 0.8f;
+	const float cover_size = compact_spotify ? 1.65f : 3.0f;
+	const float cover_x = spotify_x + (spotify_w - cover_size) / 2.0f;
+
+	os << "label[" << spotify_x + 0.15f << "," << spotify_y << ";"
+		<< strgettext("Spotify") << "]";
+
+	if (!m_spotify || !m_spotify->isConnected()) {
+		os << "label[" << spotify_x + 0.15f << "," << spotify_y + 0.45f << ";"
+			<< strgettext("Not connected") << "]";
+		os << "button[" << spotify_x + 0.15f << "," << spotify_y + 0.85f << ";"
+			<< spotify_w - 0.3f << ",0.6;btn_spotify_connect;"
+			<< strgettext("Connect Spotify") << "]";
+	} else {
+		const float cover_y = spotify_y + (compact_spotify ? 0.3f : 0.4f);
+		if (m_spotify->hasPlayback()) {
+			if (m_spotify->isCoverReady()) {
+				os << "image[" << cover_x << "," << cover_y << ";"
+					<< cover_size << "," << cover_size << ";"
+					<< m_spotify->getCoverTexture() << "]";
+			} else {
+				os << "label[" << cover_x + 0.1f << ","
+					<< cover_y + cover_size / 2.0f << ";"
+					<< strgettext("Loading cover...") << "]";
+			}
+			float text_y = cover_y + cover_size + 0.1f;
+			os << "label[" << spotify_x + 0.15f << "," << text_y << ";"
+				<< escapeFormspecText(truncateUtf8(m_spotify->getTrackTitle(), 34))
+				<< "]";
+			os << "label[" << spotify_x + 0.15f << "," << (text_y += 0.32f) << ";"
+				<< escapeFormspecText(truncateUtf8(m_spotify->getArtistText(), 34))
+				<< "]";
+			if (!compact_spotify) {
+				os << "label[" << spotify_x + 0.15f << "," << (text_y += 0.32f) << ";"
+					<< escapeFormspecText(truncateUtf8(m_spotify->getAlbumText(), 34))
+					<< "]";
+			}
+		} else {
+			os << "label[" << spotify_x + 0.3f << ","
+				<< cover_y + cover_size / 2.0f << ";"
+				<< strgettext("Nothing playing") << "]";
+		}
+
+		const float button_y = compact_spotify ? 5.45f : 5.3f;
+		const float button_h = compact_spotify ? 0.52f : 0.6f;
+		const float gap = 0.1f;
+		const float bw1 = 1.15f, bw2 = 1.75f, bw3 = 1.15f;
+		const float bx = spotify_x +
+				(spotify_w - (bw1 + bw2 + bw3 + 2 * gap)) / 2.0f;
+		os << "button[" << bx << "," << button_y << ";" << bw1 << ","
+			<< button_h << ";btn_spotify_prev;" << strgettext("Prev") << "]";
+		os << "button[" << bx + bw1 + gap << "," << button_y << ";" << bw2
+			<< "," << button_h << ";btn_spotify_playpause;"
+			<< (m_spotify->isPlaying() ? strgettext("Pause") : strgettext("Play"))
+			<< "]";
+		os << "button[" << bx + bw1 + gap + bw2 + gap << "," << button_y
+			<< ";" << bw3 << "," << button_h << ";btn_spotify_next;"
+			<< strgettext("Next") << "]";
+
+		const float status_y = compact_spotify ? 6.05f : 6.0f;
+		os << "label[" << spotify_x + 0.15f << "," << status_y << ";"
+			<< escapeFormspecText(truncateUtf8(m_spotify->getPlaybackStatus(), 34))
+			<< "]";
+		const float account_h = compact_spotify ? 0.5f : 0.55f;
+		os << "button[" << spotify_x + 0.15f << ",6.45;" << spotify_w - 0.3f
+			<< "," << account_h << ";btn_spotify_setup;"
+			<< strgettext("Spotify account") << "]";
 	}
 	os << "textarea[0.375,0.8;4.625,4.2;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
@@ -832,14 +997,113 @@ void GameFormSpec::showPauseMenu()
 	/* Note: FormspecFormSource and LocalFormspecHandler  *
 	 * are deleted by guiFormSpecMenu                     */
 	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
-	HardcodedPauseFormspecHandler *txt_dst = new HardcodedPauseFormspecHandler();
+	HardcodedPauseFormspecHandler *txt_dst = new HardcodedPauseFormspecHandler(this);
 
 	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
 			fs_src, txt_dst, m_client->getFormspecPrepend(),
 			m_client->getSoundManager());
-	m_formspec->setFocus("btn_continue");
+	m_formspec->setName("MT_PAUSE_MENU");
+	if (!preserve_focus) {
+		m_formspec->setFocus("btn_continue");
+		if (m_spotify)
+			m_spotify->onMenuOpened();
+	}
 	// game will be paused in next step, if in singleplayer (see Game::m_is_paused)
 	m_formspec->doPause = true;
+}
+
+void GameFormSpec::showSpotifyFormspec()
+{
+	if (!m_spotify)
+		return;
+
+	std::string client_id = escapeFormspecText(m_spotify->getClientId());
+	std::string status = escapeFormspecText(m_spotify->getStatusText());
+
+	std::string instructions =
+			"1. " + std::string(strgettext("No setup: open Spotify desktop, or open open.spotify.com in Firefox on this PC.")) + "\n" +
+			"2. " + std::string(strgettext("The controls work here automatically. No Client ID or login is needed.")) + "\n" +
+			"3. " + std::string(strgettext("Optional, for Spotify on other devices: create an app at developer.spotify.com/dashboard, add this Redirect URI:")) + " " +
+			m_spotify->getRedirectUri() + "\n" +
+			"4. " + std::string(strgettext("Paste the Client ID below and click Open Spotify login. After login, paste the redirected URL and click Connect."));
+	str_formspec_escape(instructions);
+
+	std::ostringstream os;
+	os << "formspec_version[2]";
+	os << "size[10.5,8.25,true]";
+	os << "label[0.4,0.25;" << strgettext("Spotify") << "]";
+	os << "textarea[0.4,0.65;9.7,2.45;;" << instructions << ";]";
+	os << "field[0.4,3.25;9.7,0.8;spotify_client_id;"
+		<< strgettext("Client ID") << ";" << client_id << "]";
+	os << "field_close_on_enter[spotify_client_id;false]";
+	os << "button[0.4,4.2;4.8,0.7;btn_spotify_login;"
+		<< strgettext("Open Spotify login") << "]";
+	os << "field[0.4,5.05;9.7,0.8;spotify_redirect;"
+		<< strgettext("Redirect URL or code") << ";]";
+	os << "field_close_on_enter[spotify_redirect;false]";
+	os << "button[0.4,6.0;4.8,0.7;btn_spotify_finish;"
+		<< strgettext("Connect") << "]";
+	if (m_spotify->hasWebConnection()) {
+		os << "button[5.3,6.0;4.8,0.7;btn_spotify_disconnect;"
+			<< strgettext("Disconnect") << "]";
+	}
+	os << "textarea[0.4,6.8;9.7,0.7;;" << status << ";]";
+	os << "button[0.4,7.6;2.4,0.45;btn_spotify_back;"
+		<< strgettext("Back") << "]";
+
+	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
+	SpotifyFormspecHandler *txt_dst = new SpotifyFormspecHandler(this);
+
+	GUIFormSpecMenu::create(m_formspec, m_client, m_rendering_engine->get_gui_env(),
+			fs_src, txt_dst, m_client->getFormspecPrepend(),
+			m_client->getSoundManager());
+	m_formspec->setName("MT_SPOTIFY");
+	m_formspec->setFocus("spotify_client_id");
+	m_formspec->doPause = true;
+}
+
+void GameFormSpec::spotifySetClientId(const std::string &client_id)
+{
+	if (m_spotify)
+		m_spotify->setClientId(client_id);
+}
+
+void GameFormSpec::spotifyBeginAuth(const std::string &client_id)
+{
+	if (!m_spotify)
+		return;
+	m_spotify->setClientId(client_id);
+	m_spotify->beginAuth();
+}
+
+void GameFormSpec::spotifyCompleteAuth(const std::string &pasted)
+{
+	if (m_spotify)
+		m_spotify->completeAuth(pasted);
+}
+
+void GameFormSpec::spotifyDisconnect()
+{
+	if (m_spotify)
+		m_spotify->disconnect();
+}
+
+void GameFormSpec::spotifyPlayPause()
+{
+	if (m_spotify)
+		m_spotify->requestPlayPause();
+}
+
+void GameFormSpec::spotifyNext()
+{
+	if (m_spotify)
+		m_spotify->requestNext();
+}
+
+void GameFormSpec::spotifyPrevious()
+{
+	if (m_spotify)
+		m_spotify->requestPrevious();
 }
 
 void GameFormSpec::showArmorHudFormspec()
@@ -1089,6 +1353,49 @@ void GameFormSpec::disableDebugView()
 bool GameFormSpec::handleCallbacks()
 {
 	auto texture_src = m_client->getTextureSource();
+
+	if (m_spotify) {
+		bool spotify_menu_open = false;
+		if (m_formspec && g_menumgr.tryGetTopMenu() == m_formspec) {
+			const char *name = m_formspec->getName();
+			if (name) {
+				std::string formname(name);
+				spotify_menu_open = formname == "MT_PAUSE_MENU" ||
+						formname == "MT_SPOTIFY";
+			}
+		}
+		m_spotify->setMenuActive(spotify_menu_open);
+		m_spotify->update();
+	}
+
+	bool spotify_form_switched = false;
+	if (m_spotify_setup_requested) {
+		m_spotify_setup_requested = false;
+		showSpotifyFormspec();
+		spotify_form_switched = true;
+	}
+	if (m_spotify_back_requested) {
+		m_spotify_back_requested = false;
+		showPauseMenu();
+		spotify_form_switched = true;
+	}
+
+	if (!spotify_form_switched && m_spotify && m_formspec &&
+			g_menumgr.tryGetTopMenu() == m_formspec) {
+		const char *rawname = m_formspec->getName();
+		std::string formname = rawname ? rawname : "";
+		bool state_changed = m_spotify->consumeStateChanged();
+		bool auth_changed = m_spotify->consumeAuthChanged();
+		if (formname == "MT_PAUSE_MENU" && state_changed) {
+			showPauseMenu(true);
+		} else if (formname == "MT_SPOTIFY" && auth_changed) {
+			showSpotifyFormspec();
+		}
+	} else if (m_spotify) {
+		// Consume stale flags while no Spotify form is shown.
+		m_spotify->consumeStateChanged();
+		m_spotify->consumeAuthChanged();
+	}
 
 	if (g_gamecallback->disconnect_requested) {
 		g_gamecallback->disconnect_requested = false;

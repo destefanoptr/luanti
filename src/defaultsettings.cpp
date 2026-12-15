@@ -116,6 +116,9 @@ void set_default_settings()
 	settings->setDefault("client_mapblock_limit", "9300"); // about 145 MB
 	settings->setDefault("enable_build_where_you_stand", "false");
 	settings->setDefault("curl_timeout", "20000");
+	// Spotify pause menu player (Authorization Code + PKCE)
+	settings->setDefault("spotify_client_id", "");
+	settings->setDefault("spotify_redirect_uri", "");
 	settings->setDefault("secure.curl_proxy", "");
 	settings->setDefault("curl_parallel_limit", "8");
 	settings->setDefault("curl_file_download_timeout", "300000");
