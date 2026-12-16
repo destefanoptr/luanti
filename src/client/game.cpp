@@ -8,6 +8,8 @@
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
+#include <cstring>
+#include <unordered_map>
 #include "client/gameui.h"
 #include "client/render/plain.h"
 #include "client/inputhandler.h"
@@ -2252,42 +2254,354 @@ void Game::updatePauseState()
 }
 
 
-// Mineclonia keeps saturation server-side. When this client hosts the server
-// (singleplayer or "host game") we can read it directly. On remote servers the
-// value comes from the mcl_player mod channel instead (see
-// Client::handleCommand_ModChannelMsg).
-void Game::updateLocalPlayerSaturation()
+// ---------------------------------------------------------------------------
+// Mineclonia keeps the hidden hunger saturation server-side. When this client
+// hosts the server (singleplayer or "host game") the value can be read
+// directly. Remote public servers do not send it to normal clients, so the
+// client estimates it from the visible events with the same formulas that
+// Mineclonia uses on the server.
+// ---------------------------------------------------------------------------
+
+static bool isMinecloniaHungerHud(const HudElement *e)
+{
+	if (e->type != HUD_ELEM_STATBAR)
+		return false;
+	// hudbars uses "hbhunger_*" normally and "mcl_hunger_*" while the
+	// hunger status effect is active.
+	return e->text.find("hunger") != std::string::npos ||
+			e->text2.find("hunger") != std::string::npos;
+}
+
+// True while Mineclonia shows the food poisoning icon on the hunger bar.
+static bool isMinecloniaHungerPoisonHud(const LocalPlayer *player)
+{
+	for (const PlayerHud *owner : {&player->hud, &player->csm_hud}) {
+		for (const auto &e : owner->getElements()) {
+			if (!e || !isMinecloniaHungerHud(e.get()))
+				continue;
+			if (e->text.find("foodpoison") != std::string::npos ||
+					e->text2.find("foodpoison") != std::string::npos)
+				return true;
+		}
+	}
+	return false;
+}
+
+// Reads the hunger value (0..20) from Mineclonia's hbhunger statbar.
+static int getHudHunger(const LocalPlayer *player)
+{
+	for (const PlayerHud *owner : {&player->hud, &player->csm_hud}) {
+		for (const auto &e : owner->getElements()) {
+			if (!e || !isMinecloniaHungerHud(e.get()))
+				continue;
+			s32 maxcount = (s32)e->item;
+			if (maxcount <= 0)
+				maxcount = 20;
+			const s32 hunger = (s32)std::lround(
+					(float)e->number * 20.0f / (float)maxcount);
+			return std::max(0, std::min(hunger, 20));
+		}
+	}
+	return -1;
+}
+
+// Mineclonia's food saturation values (_mcl_saturation in mcl_hunger).
+static float getFoodSaturation(const std::string &name)
+{
+	static const std::unordered_map<std::string, float> table = {
+		{"mcl_core:apple", 2.4f},
+		{"mcl_core:apple_gold", 9.6f},
+		{"mcl_core:apple_gold_enchanted", 9.6f},
+		{"mcl_end:chorus_fruit", 2.4f},
+		{"mcl_farming:beetroot_item", 1.2f},
+		{"mcl_farming:beetroot_soup", 7.2f},
+		{"mcl_farming:bread", 6.0f},
+		{"mcl_farming:carrot_item", 3.6f},
+		{"mcl_farming:carrot_item_gold", 14.4f},
+		{"mcl_farming:cookie", 0.4f},
+		{"mcl_farming:melon_item", 1.2f},
+		{"mcl_farming:potato_item", 0.6f},
+		{"mcl_farming:potato_item_baked", 6.0f},
+		{"mcl_farming:potato_item_poison", 1.2f},
+		{"mcl_farming:pumpkin_pie", 4.8f},
+		{"mcl_farming:sweet_berry", 0.4f},
+		{"mcl_fishing:clownfish_raw", 0.2f},
+		{"mcl_fishing:fish_cooked", 6.0f},
+		{"mcl_fishing:fish_raw", 0.4f},
+		{"mcl_fishing:pufferfish_raw", 0.2f},
+		{"mcl_fishing:salmon_cooked", 9.6f},
+		{"mcl_fishing:salmon_raw", 0.4f},
+		{"mcl_honey:honey_bottle", 1.2f},
+		{"mcl_lush_caves:glow_berry", 1.2f},
+		{"mcl_mobitems:beef", 1.8f},
+		{"mcl_mobitems:chicken", 1.2f},
+		{"mcl_mobitems:cooked_beef", 12.8f},
+		{"mcl_mobitems:cooked_chicken", 7.2f},
+		{"mcl_mobitems:cooked_mutton", 9.6f},
+		{"mcl_mobitems:cooked_porkchop", 12.8f},
+		{"mcl_mobitems:cooked_rabbit", 6.0f},
+		{"mcl_mobitems:mutton", 1.2f},
+		{"mcl_mobitems:porkchop", 1.8f},
+		{"mcl_mobitems:rabbit", 1.8f},
+		{"mcl_mobitems:rabbit_stew", 12.0f},
+		{"mcl_mobitems:rotten_flesh", 0.8f},
+		{"mcl_mobitems:spider_eye", 3.2f},
+		{"mcl_mushrooms:mushroom_stew", 7.2f},
+		{"mcl_ocean:dried_kelp", 0.6f},
+		{"mcl_sus_stew:stew", 7.2f},
+		{"mcl_cake:cake", 0.4f},
+		{"mcl_cake:cake_1", 0.4f},
+		{"mcl_cake:cake_2", 0.4f},
+		{"mcl_cake:cake_3", 0.4f},
+		{"mcl_cake:cake_4", 0.4f},
+		{"mcl_cake:cake_5", 0.4f},
+		{"mcl_cake:cake_6", 0.4f},
+	};
+	auto it = table.find(name);
+	return it != table.end() ? it->second : 0.0f;
+}
+
+static void saturationExhaust(LocalPlayer *player, float increase)
+{
+	if (!player || player->saturation_exact ||
+			!player->saturation_est_initialized)
+		return;
+	// Same clamping and threshold as mcl_hunger.exhaust().
+	player->saturation_exhaustion = std::min(4000.0f,
+			std::max(0.0f, player->saturation_exhaustion + increase));
+	if (player->saturation_exhaustion >= 4000.0f) {
+		player->saturation_exhaustion = 0.0f;
+		if (player->saturation > 0.0f)
+			player->saturation = std::max(player->saturation - 1.5f, 0.0f);
+		else
+			player->saturation = 0.0f;
+	}
+}
+
+static void saturationEat(LocalPlayer *player, const std::string &item_name,
+		int count, int hunger_now)
+{
+	if (!player || player->saturation_exact ||
+			!player->saturation_est_initialized)
+		return;
+	const float add = getFoodSaturation(item_name) * std::max(1, count);
+	int cap = hunger_now >= 0 ? hunger_now : 20;
+	// The server caps saturation to the hunger value before the food is
+	// applied. Use the hunger value from just before the meal when known.
+	if (player->saturation_eat_cap_timer > 0.0f)
+		cap = std::min(cap, (int)player->saturation_eat_cap_hunger);
+	player->saturation = std::max(0.0f,
+			std::min((float)std::min(cap, 20), player->saturation + add));
+}
+
+void Game::updateLocalPlayerSaturation(f32 dtime)
 {
 	LocalPlayer *player = client ? client->getEnv().getLocalPlayer() : nullptr;
 	if (!player)
 		return;
 
+	const u32 damage_events = player->saturation_damage_events;
+	player->saturation_damage_events = 0;
+
 	if (!g_settings->getBool("saturation_hud_enabled")) {
 		player->saturation = -1.0f;
+		player->saturation_exact = false;
+		player->saturation_est_initialized = false;
 		return;
 	}
 
-	// On remote servers the value arrives through Mineclonia's CSM
-	// channel. Ask for it once; singleplayer/host servers simply ignore
-	// the request and use the in-process data below.
-	if (!server)
-		client->requestSaturationChannel(player->getName());
-
-	if (!server)
-		return;
-
-	RemotePlayer *rplayer = server->getEnv().getPlayer(player->getName());
-	PlayerSAO *sao = rplayer ? rplayer->getPlayerSAO() : nullptr;
-	if (!sao) {
-		player->saturation = -1.0f;
+	// Locally hosted server: read the authoritative value from player meta.
+	if (server) {
+		RemotePlayer *rplayer = server->getEnv().getPlayer(player->getName());
+		PlayerSAO *sao = rplayer ? rplayer->getPlayerSAO() : nullptr;
+		if (!sao) {
+			player->saturation = -1.0f;
+			player->saturation_exact = false;
+			return;
+		}
+		const std::string &value = sao->getMeta().getString("mcl_hunger:saturation");
+		char *end = nullptr;
+		const float saturation = std::strtof(value.c_str(), &end);
+		const bool valid = end && *end == '\0' && end != value.c_str();
+		player->saturation = valid ? std::max(0.0f, saturation) : -1.0f;
+		player->saturation_exact = valid;
 		return;
 	}
 
-	const std::string &value = sao->getMeta().getString("mcl_hunger:saturation");
-	char *end = nullptr;
-	const float saturation = std::strtof(value.c_str(), &end);
-	player->saturation = (end && *end == '\0') ?
-			std::max(0.0f, saturation) : -1.0f;
+	player->saturation_exact = false;
+
+	const int hunger_now = getHudHunger(player);
+	const int hunger = hunger_now >= 0 ? hunger_now : 20;
+	const u16 hp = player->hp;
+
+	if (!player->saturation_est_initialized) {
+		player->saturation_est_initialized = true;
+		player->saturation = 5.0f; // mcl_hunger.SATURATION_INIT
+		player->saturation_exhaustion = 0.0f;
+		player->saturation_last_hunger = (s16)hunger;
+		player->saturation_last_hp = hp;
+		player->saturation_jump_cooldown = 0.0f;
+		player->saturation_sprinting = false;
+		player->saturation_swim_distance = 0.0f;
+		player->saturation_slow_timer = 0.5f;
+		player->saturation_has_last_slow_pos = false;
+		player->saturation_respawn_timer = 0.0f;
+		player->saturation_place_hold = 0.0f;
+		player->saturation_eat_cap_timer = 0.0f;
+		player->saturation_eat_cap_hunger = (s16)hunger;
+		player->saturation_last_wield_name.clear();
+		player->saturation_last_wield_count = 0;
+		player->saturation_last_wield_index = 0;
+	}
+
+	// Respawn resets hunger, saturation and exhaustion (mcl_hunger respawn).
+	if (player->saturation_last_hp == 0 && hp > 0 && player->saturation_last_hunger >= 0) {
+		player->saturation = 5.0f;
+		player->saturation_exhaustion = 0.0f;
+		player->saturation_eat_cap_timer = 0.0f;
+		player->saturation_respawn_timer = 1.0f;
+	}
+
+	// The hunger status effect adds 100 exhaustion per second at level 1.
+	if (isMinecloniaHungerPoisonHud(player))
+		saturationExhaust(player, 100.0f * dtime);
+
+	if (player->saturation_eat_cap_timer > 0.0f) {
+		player->saturation_eat_cap_timer -= dtime;
+		if (player->saturation_eat_cap_timer <= 0.0f)
+			player->saturation_eat_cap_hunger = (s16)hunger;
+	}
+
+	// Ignore stale hunger HUD values right after a respawn.
+	if (player->saturation_respawn_timer > 0.0f) {
+		player->saturation_respawn_timer = std::max(0.0f,
+				player->saturation_respawn_timer - dtime);
+		player->saturation_last_hunger = (s16)hunger;
+	} else if (player->saturation_last_hunger >= 0) {
+		// Hunger changes are server-authoritative. A decrease means saturation
+		// had already reached zero; an increase gives us the old cap for meals.
+		if (hunger_now >= 0 && hunger_now < player->saturation_last_hunger) {
+			player->saturation = 0.0f;
+			player->saturation_exhaustion = 0.0f;
+		} else if (hunger_now >= 0 && hunger_now > player->saturation_last_hunger) {
+			player->saturation_eat_cap_timer = 1.5f;
+			player->saturation_eat_cap_hunger = player->saturation_last_hunger;
+		}
+	}
+
+	// Detect eating from the held stack (Mineclonia consumes food from hand).
+	if (player->control.place)
+		player->saturation_place_hold = 1.0f;
+	else
+		player->saturation_place_hold = std::max(0.0f,
+				player->saturation_place_hold - dtime);
+
+	const InventoryList *mainlist = player->inventory.getList("main");
+	const u16 wield_index = player->getWieldIndex();
+	ItemStack wstack;
+	if (mainlist && wield_index < mainlist->getSize())
+		wstack = mainlist->getItem(wield_index);
+
+	if (player->saturation_place_hold > 0.0f &&
+			wield_index == player->saturation_last_wield_index &&
+			!player->saturation_last_wield_name.empty()) {
+		const ItemDefinition &last_def =
+				itemdef_manager->get(player->saturation_last_wield_name);
+		if (itemgroup_get(last_def.groups, "food") > 0 &&
+				itemgroup_get(last_def.groups, "eatable") > 0) {
+			int eaten = 0;
+			if (wstack.name == player->saturation_last_wield_name)
+				eaten = (int)player->saturation_last_wield_count - (int)wstack.count;
+			else
+				eaten = 1;
+			if (eaten > 0)
+				saturationEat(player, player->saturation_last_wield_name, eaten,
+						hunger_now);
+		}
+	}
+
+	player->saturation_last_wield_name = wstack.name;
+	player->saturation_last_wield_count = wstack.count;
+	player->saturation_last_wield_index = wield_index;
+
+	// Damage adds exhaustion per damage event; natural regeneration spends it.
+	if (damage_events > 0)
+		saturationExhaust(player, 100.0f * damage_events);
+	else if (hp > player->saturation_last_hp && player->saturation_last_hp > 0 &&
+			hunger >= 18 && hp - player->saturation_last_hp == 1)
+		saturationExhaust(player, 6000.0f);
+	player->saturation_last_hp = hp;
+
+	// Jump exhaustion, with the same checks as the server-side mod.
+	if (player->saturation_jump_cooldown > 0.0f)
+		player->saturation_jump_cooldown = std::max(0.0f,
+				player->saturation_jump_cooldown - dtime);
+	const v3f pnodes = player->getPosition() / BS;
+	ClientMap &map = client->getEnv().getClientMap();
+	auto get_feat = [&] (v3f off) -> const ContentFeatures * {
+		const v3s16 p((s16)std::floor(pnodes.X + off.X),
+				(s16)std::floor(pnodes.Y + off.Y),
+				(s16)std::floor(pnodes.Z + off.Z));
+		bool valid = false;
+		MapNode n = map.getNode(p, &valid);
+		if (!valid)
+			return nullptr;
+		const ContentFeatures &f = nodedef_manager->get(n);
+		if (f.name.empty() || f.name == "ignore")
+			return nullptr;
+		return &f;
+	};
+	const ContentFeatures *stand = get_feat(v3f(0.0f, -0.1f, 0.0f));
+	const ContentFeatures *stand_below = get_feat(v3f(0.0f, -1.1f, 0.0f));
+	const ContentFeatures *head = get_feat(v3f(0.0f, 1.4f, 0.0f));
+	const ContentFeatures *feet = get_feat(v3f(0.0f, 0.2f, 0.0f));
+	const ContentFeatures *head_top = get_feat(v3f(0.0f, 1.9f, 0.0f));
+
+	if (player->control.jump && player->saturation_jump_cooldown <= 0.0f &&
+			stand && stand_below && head && feet && head_top) {
+		if (!feet->isLiquid() && !stand->isLiquid() &&
+				!feet->climbable && !stand->climbable &&
+				(stand->walkable || stand_below->walkable) &&
+				itemgroup_get(stand->groups, "disable_jump") == 0 &&
+				itemgroup_get(stand_below->groups, "disable_jump") == 0) {
+			saturationExhaust(player, player->saturation_sprinting ? 200.0f : 50.0f);
+			player->saturation_jump_cooldown = 0.45f;
+		}
+	}
+
+	// Mineclonia's mcl_sprint checks `gameTime % 0.1 == 0` with an integer
+	// game time, so sprinting itself adds no exhaustion on normal servers.
+	// Only the extra cost of sprint-jumping is visible (handled above).
+	//
+	// Swimming is sampled every 0.5 seconds by mcl_player's slow globalstep.
+	player->saturation_slow_timer -= dtime;
+	if (player->saturation_slow_timer <= 0.0f) {
+		player->saturation_slow_timer = 0.5f;
+		if (player->saturation_has_last_slow_pos && !player->getParent() &&
+				((feet && feet->isLiquid()) || (stand && stand->isLiquid()))) {
+			const f32 dist = (pnodes - player->saturation_last_slow_pos).getLength();
+			player->saturation_swim_distance += dist;
+			if (player->saturation_swim_distance >= 1.0f) {
+				const s32 steps = (s32)std::floor(player->saturation_swim_distance);
+				saturationExhaust(player, 10.0f * steps);
+				player->saturation_swim_distance -= steps;
+			}
+		}
+		player->saturation_last_slow_pos = pnodes;
+		player->saturation_has_last_slow_pos = true;
+	}
+
+	// Update sprint state after using the previous tick's state (like the
+	// server does when it checks for sprint jumping).
+	const bool should_sprint = player->control.aux1 &&
+			player->control.up > 0.0f && !player->control.sneak;
+	player->saturation_sprinting = should_sprint && hunger > 6 && hp > 0;
+
+	player->saturation_last_hunger = (s16)hunger;
+	if (player->saturation_respawn_timer <= 0.0f)
+		player->saturation = std::max(0.0f, std::min(player->saturation, (float)hunger));
+	else
+		player->saturation = std::max(0.0f, std::min(player->saturation, 20.0f));
 }
 
 inline void Game::step(f32 dtime)
@@ -2331,7 +2645,7 @@ inline void Game::step(f32 dtime)
 	if (!m_is_paused)
 		client->step(dtime);
 
-	updateLocalPlayerSaturation();
+	updateLocalPlayerSaturation(dtime);
 }
 
 static void pauseNodeAnimation(PausedNodesList &paused, scene::ISceneNode *node) {
@@ -3286,6 +3600,14 @@ bool Game::nodePlacement(const ItemDefinition &selected_def,
 	// on_rightclick callback
 	if (prediction.empty() || (nodedef->get(node).rightclickable &&
 			!isKeyDown(KeyType::SNEAK))) {
+		// Mineclonia cake slices are eaten by right-clicking the cake node.
+		const std::string &nodename = nodedef->get(node).name;
+		if (nodename.rfind("mcl_cake:cake", 0) == 0) {
+			LocalPlayer *player = client->getEnv().getLocalPlayer();
+			const int hunger_now = getHudHunger(player);
+			if (hunger_now >= 0 && hunger_now < 20)
+				saturationEat(player, "mcl_cake:cake", 1, hunger_now);
+		}
 		// Report to server
 		client->interact(INTERACT_PLACE, pointed);
 		return false;
@@ -3519,18 +3841,28 @@ void Game::handlePointingAtObject(const PointedThing &pointed, const ItemStack &
 			runData.nodig_delay_timer = std::max(0.15f, getRepeatDigTime());
 		}
 
-		if (do_punch_damage) {
-			// Report direct punch
-			v3f objpos = runData.selected_object->getPosition();
-			v3f dir = (objpos - player_position).normalize();
+					if (do_punch_damage) {
+				// Report direct punch
+				v3f objpos = runData.selected_object->getPosition();
+				v3f dir = (objpos - player_position).normalize();
 
-			bool disable_send = runData.selected_object->directReportPunch(
-					dir, &tool_item, &hand_item, runData.time_from_last_punch);
-			runData.time_from_last_punch = 0;
+				bool disable_send = runData.selected_object->directReportPunch(
+						dir, &tool_item, &hand_item, runData.time_from_last_punch);
+				runData.time_from_last_punch = 0;
 
-			if (!disable_send)
-				client->interact(INTERACT_START_DIGGING, pointed);
-		}
+				// Mineclonia adds combat exhaustion when punching a player or a mob.
+				if (auto *cao = dynamic_cast<GenericCAO *>(runData.selected_object)) {
+					const std::string &name = cao->getName();
+					const bool is_mob = (name.rfind("mobs_mc:", 0) == 0 ||
+							name.rfind("mobs:", 0) == 0) &&
+							cao->getProperties().hp_max > 1;
+					if (cao->isPlayer() || is_mob)
+						saturationExhaust(client->getEnv().getLocalPlayer(), 100.0f);
+				}
+
+				if (!disable_send)
+					client->interact(INTERACT_START_DIGGING, pointed);
+			}
 	} else if (wasKeyDown(KeyType::PLACE)) {
 		infostream << "Pressed place button while pointing at object" << std::endl;
 		client->interact(INTERACT_PLACE, pointed);  // place
@@ -3652,6 +3984,9 @@ void Game::handleDigging(const PointedThing &pointed, const v3s16 &nodepos,
 		// implicit else: no prediction
 
 		client->interact(INTERACT_DIGGING_COMPLETED, pointed);
+
+		// Mineclonia adds exhaustion after digging a node.
+		saturationExhaust(player, 5.0f);
 
 		if (g_settings->getBool("enable_dig_particles")) {
 			client->getParticleManager()->addDiggingParticles(player, nodepos, n);

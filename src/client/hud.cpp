@@ -5,6 +5,7 @@
 // Copyright (C) 2010-2013 kwolekr, Ryan Kwolek <kwolekr@minetest.net>
 
 #include "hud.h"
+#include <cstdio>
 #include <string>
 #include <iostream>
 #include <cmath>
@@ -35,13 +36,14 @@
 #define OBJECT_CROSSHAIR_LINE_SIZE 8
 #define CROSSHAIR_LINE_SIZE 10
 
-// Mineclonia (through hudbars) names the hunger statbar textures "hbhunger_*".
+// Mineclonia (through hudbars) names the hunger statbar textures "hbhunger_*"
+// and switches them to "mcl_hunger_*" while the hunger effect is active.
 static bool isMinecloniaHungerBar(const HudElement *e)
 {
 	if (e->type != HUD_ELEM_STATBAR)
 		return false;
-	return e->text.find("hbhunger") != std::string::npos ||
-			e->text2.find("hbhunger") != std::string::npos;
+	return e->text.find("hunger") != std::string::npos ||
+			e->text2.find("hunger") != std::string::npos;
 }
 
 static void setting_changed_callback(const std::string &name, void *data)
@@ -886,9 +888,10 @@ void Hud::drawSaturationOverlay(const HudElement *e)
 		return;
 	if (!player)
 		return;
-	// A negative value means the server did not send the saturation. The
-	// number then shows "?" instead of lying with a made-up value.
+	// A negative value means no hunger bar value is available. The number
+	// then shows "?" instead of lying with a made-up value.
 	const bool unknown = player->saturation < 0.0f;
+	const bool estimated = !player->saturation_exact;
 
 	video::ITexture *texture = tsrc->getTexture(e->text);
 	if (!texture)
@@ -929,10 +932,17 @@ void Hud::drawSaturationOverlay(const HudElement *e)
 		const s32 bar_width = icons * dstd.Width;
 		const s32 left = e->dir == HUD_DIR_RIGHT_LEFT ?
 				p.X - bar_width + dstd.Width : p.X;
-		std::wstring text = unknown ?
-				utf8_to_wide(std::string("?/") + std::to_string(max_units)) :
-				utf8_to_wide(std::to_string(units) + "/" +
-						std::to_string(max_units));
+		std::string label;
+		if (unknown) {
+			label = "?/" + std::to_string(max_units);
+		} else {
+			const float shown = std::max(0.0f,
+					std::min(player->saturation, (float)max_units));
+			char buf[32];
+			snprintf(buf, sizeof(buf), "%.1f/%d", shown, max_units);
+			label = (estimated ? "~" : "") + std::string(buf);
+		}
+		std::wstring text = utf8_to_wide(label);
 		const s32 text_width = font->getDimension(text.c_str()).Width;
 		const s32 text_height = g_fontengine->getTextHeight();
 		const core::rect<s32> text_rect(0, 0, text_width, text_height);

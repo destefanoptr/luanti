@@ -68,7 +68,6 @@
 #include <IAnimatedMesh.h>
 #include <IFileSystem.h>
 #include <IReadFile.h>
-#include <json/json.h>
 
 #include <iostream>
 #include <algorithm>
@@ -2108,28 +2107,6 @@ scene::IAnimatedMesh *Client::getMesh(const std::string &filename, bool *is_shar
 /*
  * Mod channels
  */
-
-void Client::requestSaturationChannel(const std::string &playername)
-{
-	// The server only accepts mod channel joins from players that are
-	// already in game, so wait until the content is received.
-	if (playername.empty() || m_state != LC_Ready)
-		return;
-
-	if (m_saturation_hello_sent || m_saturation_join_attempts >= 5)
-		return;
-
-	if (porting::getTimeMs() < m_saturation_retry_time_ms)
-		return;
-
-	const std::string channel = "mcl_player:" + playername;
-	// A join request is already on its way.
-	if (m_modchannel_mgr->channelRegistered(channel))
-		return;
-
-	m_saturation_join_attempts++;
-	joinModChannel(channel);
-}
 
 bool Client::joinModChannel(const std::string &channel)
 {

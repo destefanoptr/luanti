@@ -48,10 +48,32 @@ public:
 	u16 hp = 0;
 	// Number of totems of undying used in this session (client-side counter).
 	u32 totem_pop_count = 0;
-	// Hidden hunger saturation of the local player, sent by Mineclonia either
-	// by the in-process server or over the mcl_player mod channel.
+	// Hidden hunger saturation of the local player. On a locally hosted
+	// server it comes from the player meta; on remote servers the client
+	// estimates it from the events it can see (see Game::updateLocalPlayerSaturation).
 	// Negative means "unknown", in which case no saturation HUD is drawn.
 	float saturation = -1.0f;
+	// True when the value was read directly from the local server meta.
+	bool saturation_exact = false;
+	// State of the client-side Mineclonia hunger simulator (remote servers).
+	bool saturation_est_initialized = false;
+	float saturation_exhaustion = 0.0f;
+	s16 saturation_last_hunger = -1;
+	u16 saturation_last_hp = 0;
+	f32 saturation_jump_cooldown = 0.0f;
+	bool saturation_sprinting = false;
+	f32 saturation_swim_distance = 0.0f;
+	f32 saturation_slow_timer = 0.5f;
+	v3f saturation_last_slow_pos;
+	bool saturation_has_last_slow_pos = false;
+	f32 saturation_respawn_timer = 0.0f;
+	u32 saturation_damage_events = 0;
+	f32 saturation_place_hold = 0.0f;
+	std::string saturation_last_wield_name;
+	u16 saturation_last_wield_count = 0;
+	u16 saturation_last_wield_index = 0;
+	f32 saturation_eat_cap_timer = 0.0f;
+	s16 saturation_eat_cap_hunger = 20;
 	bool touching_ground = false;
 	// This oscillates so that the player jumps a bit above the surface
 	bool in_liquid = false;

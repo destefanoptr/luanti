@@ -38,10 +38,8 @@
 #include "gettext.h"
 #include "skyparams.h"
 #include "particles.h"
-#include "porting.h"
 #include <memory>
 #include <sstream>
-#include <json/json.h>
 
 const char *accessDeniedStrings[SERVER_ACCESSDENIED_MAX] = {
 	N_("Invalid password"),
@@ -558,6 +556,8 @@ void Client::handleCommand_HP(NetworkPacket *pkt)
 		m_script->on_hp_modification(hp);
 
 	if (hp < oldhp) {
+		// Count each damage packet for the client-side saturation estimate.
+		player->saturation_damage_events++;
 		// Add to ClientEvent queue
 		ClientEvent *event = new ClientEvent();
 		event->type = CE_PLAYER_DAMAGE;
@@ -1804,23 +1804,6 @@ void Client::handleCommand_ModChannelMsg(NetworkPacket *pkt)
 		return;
 	}
 
-	// Mineclonia sends the hidden hunger saturation on the per-player
-	// mcl_player channel (CLIENTBOUND_PLAYER_VITALS, 'AR' + JSON). Read it
-	// here so the client HUD can show it like the AppleSkin mod.
-	LocalPlayer *player = m_env.getLocalPlayer();
-	if (player && channel_name == "mcl_player:" + player->getName() &&
-			channel_msg.size() > 2 && channel_msg.compare(0, 2, "AR") == 0) {
-		Json::CharReaderBuilder builder;
-		std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
-		Json::Value root;
-		std::string errors;
-		const char *begin = channel_msg.data() + 2;
-		const char *end = channel_msg.data() + channel_msg.size();
-		if (reader->parse(begin, end, &root, &errors) && root.isObject() &&
-				root["saturation"].isNumeric())
-			player->saturation = root["saturation"].asFloat();
-	}
-
 	if (modsLoaded())
 		m_script->on_modchannel_message(channel_name, sender, channel_msg);
 }
@@ -1843,15 +1826,6 @@ void Client::handleCommand_ModChannelSignal(NetworkPacket *pkt)
 			infostream << "Server ack our mod channel join on channel `" << channel
 				<< "`, joining." << std::endl;
 
-			// Mineclonia only sends player vitals after a minimal CSM
-			// handshake. Send protocol version 1; we do not complete the
-			// handshake, so the server sends no unrelated CSM updates.
-			LocalPlayer *player = m_env.getLocalPlayer();
-			if (player && !m_saturation_hello_sent &&
-					channel == "mcl_player:" + player->getName()) {
-				if (sendModChannelMessage(channel, "aa1"))
-					m_saturation_hello_sent = true;
-			}
 			break;
 		}
 		case MODCHANNEL_SIGNAL_JOIN_FAILURE: {
@@ -1859,11 +1833,6 @@ void Client::handleCommand_ModChannelSignal(NetworkPacket *pkt)
 			m_modchannel_mgr->leaveChannel(channel, 0);
 			infostream << "Server refused our mod channel join on channel `" << channel
 				<< "`" << std::endl;
-			// Mineclonia registers the channel when the player joins, which
-			// can happen just after our request. Try again later.
-			LocalPlayer *player = m_env.getLocalPlayer();
-			if (player && channel == "mcl_player:" + player->getName())
-				m_saturation_retry_time_ms = porting::getTimeMs() + 5000;
 			break;
 		}
 		case MODCHANNEL_SIGNAL_LEAVE_OK:
