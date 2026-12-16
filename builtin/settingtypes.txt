@@ -613,6 +613,11 @@ show_entity_selectionbox (Show entity selection boxes) bool false
 #    the crosshair. This is done on the client, so it also works on servers.
 show_entity_hitboxes (Show entity hitboxes) bool false
 
+#    When showing the entity hitboxes, show only the hitboxes that can turn
+#    red (the entity you point at with the crosshair, in reach) and hide all
+#    the others.
+show_entity_hitboxes_only_target (Only hitboxes that change color) bool false
+
 #    Selection box border color (R,G,B).
 selectionbox_color (Selection box color) string (0,0,0)
 

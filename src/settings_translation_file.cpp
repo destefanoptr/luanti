@@ -216,6 +216,8 @@ fake_function() {
 	gettext("Show entity selection boxes\nA restart is required after changing this.");
 	gettext("Show entity hitboxes");
 	gettext("Show the hitboxes of the entities in view, like the \"Combat Hitboxes\"\nmod of Minecraft. Entities hidden behind blocks are not shown, and the\nhitboxes turn red when the entity is in reach and you point at it with\nthe crosshair. This is done on the client, so it also works on servers.");
+	gettext("Only hitboxes that change color");
+	gettext("When showing the entity hitboxes, show only the hitboxes that can turn\nred (the entity you point at with the crosshair, in reach) and hide all\nthe others.");
 	gettext("Selection box color");
 	gettext("Selection box border color (R,G,B).");
 	gettext("Selection box width");

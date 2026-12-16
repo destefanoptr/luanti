@@ -750,6 +750,12 @@
 #    type: bool
 # show_entity_hitboxes = false
 
+#    When showing the entity hitboxes, show only the hitboxes that can turn
+#    red (the entity you point at with the crosshair, in reach) and hide all
+#    the others.
+#    type: bool
+# show_entity_hitboxes_only_target = false
+
 #    Selection box border color (R,G,B).
 #    type: string
 # selectionbox_color = (0,0,0)

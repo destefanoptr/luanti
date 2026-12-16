@@ -3133,10 +3133,26 @@ void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
 
 	auto is_frustum_culled = camera->getFrustumCuller();
 	const f32 reach_distance = reach * BS;
+	const bool only_target = g_settings->getBool("show_entity_hitboxes_only_target");
 
 	for (const auto &entry : objects) {
 		ClientActiveObject *obj = entry.obj;
 		if (!obj || obj->isLocalPlayer())
+			continue;
+
+		// Skip the objects attached to a player (for example the hand and
+		// head models that the game attaches to the players)
+		bool attached_to_player = false;
+		for (ClientActiveObject *parent = obj->getParent(); parent;
+				parent = parent->getParent()) {
+			GenericCAO *parent_cao = dynamic_cast<GenericCAO *>(parent);
+			if (parent->isLocalPlayer() ||
+					(parent_cao && parent_cao->isPlayer())) {
+				attached_to_player = true;
+				break;
+			}
+		}
+		if (attached_to_player)
 			continue;
 
 		aabb3f box{{0.0f, 0.0f, 0.0f}};
@@ -3163,6 +3179,10 @@ void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
 		// Red only when the entity is in reach and the crosshair points at it
 		const bool in_reach = obj == runData.selected_object &&
 				distance <= reach_distance;
+
+		// Hide the hitboxes that cannot turn red, if requested
+		if (only_target && !in_reach)
+			continue;
 
 		box.MinEdge += obj_pos;
 		box.MaxEdge += obj_pos;

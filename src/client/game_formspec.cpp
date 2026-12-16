@@ -397,6 +397,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for hiding the hitboxes that cannot turn red.
+		auto only_target_it = fields.find("show_entity_hitboxes_only_target");
+		if (only_target_it != fields.end()) {
+			g_settings->setBool("show_entity_hitboxes_only_target",
+					only_target_it->second == "true");
+			return;
+		}
+
 		// Same for the light motion blur (motion_blur).
 		auto motion_blur_it = fields.find("motion_blur");
 		if (motion_blur_it != fields.end()) {
@@ -918,7 +926,7 @@ void GameFormSpec::showPauseMenu(bool preserve_focus)
 			<< "," << account_h << ";btn_spotify_setup;"
 			<< strgettext("Spotify account") << "]";
 	}
-	os << "textarea[0.375,0.8;4.625,4.2;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
+	os << "textarea[0.375,0.8;4.625,3.5;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
 
 	const std::string &address = m_client->getAddressName();
@@ -958,40 +966,45 @@ void GameFormSpec::showPauseMenu(bool preserve_focus)
 	os << ";]";
 
 	// TRANSLATORS: Pause menu checkbox, adds a light motion blur to the image.
-	os << "checkbox[0.375,5.1;motion_blur;"
+	os << "checkbox[0.375,4.4;motion_blur;"
 		<< strgettext("Motion blur") << ";"
 		<< (g_settings->getBool("motion_blur") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, draws everything at full brightness
 	// like a fullbright mod, so caves and the night are not dark.
-	os << "checkbox[0.375,5.5;fullbright;"
+	os << "checkbox[0.375,4.8;fullbright;"
 		<< strgettext("Fullbright") << ";"
 		<< (g_settings->getBool("fullbright") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, allows using the zoom key even if the
 	// game or a mod disabled zoom. Zoom is only active while the key is held.
-	os << "checkbox[0.375,5.9;zoom_unrestricted;"
+	os << "checkbox[0.375,5.2;zoom_unrestricted;"
 		<< strgettext("Unrestricted zoom (hold Z)") << ";"
 		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the shield status tags
 	// that are drawn next to the names of the other players.
-	os << "checkbox[0.375,6.3;shield_status_enabled;"
+	os << "checkbox[0.375,5.6;shield_status_enabled;"
 		<< strgettext("Shield statuses") << ";"
 		<< (g_settings->getBool("shield_status_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the yellow squares that
 	// display the hidden hunger saturation behind the hunger bar.
-	os << "checkbox[0.375,6.7;saturation_hud_enabled;"
+	os << "checkbox[0.375,6.0;saturation_hud_enabled;"
 		<< strgettext("Show saturation") << ";"
 		<< (g_settings->getBool("saturation_hud_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the hitboxes of the
 	// entities in view (white, or red when the crosshair points at the entity
 	// and it is in reach).
-	os << "checkbox[0.375,7.1;show_entity_hitboxes;"
+	os << "checkbox[0.375,6.4;show_entity_hitboxes;"
 		<< strgettext("Show entity hitboxes") << ";"
 		<< (g_settings->getBool("show_entity_hitboxes") ? "true" : "false") << "]";
+
+	// TRANSLATORS: Pause menu checkbox, hides the hitboxes that cannot turn red.
+	os << "checkbox[0.375,6.8;show_entity_hitboxes_only_target;"
+		<< strgettext("Only hitboxes that change color") << ";"
+		<< (g_settings->getBool("show_entity_hitboxes_only_target") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *
