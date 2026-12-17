@@ -83,6 +83,11 @@ public:
 	}
 	void drawEntityHitboxes();
 
+	// Block-like outlines drawn around the cobwebs near the player.
+	void clearCobwebBorders() { m_cobweb_borders.clear(); }
+	void addCobwebBorder(const aabb3f &box) { m_cobweb_borders.push_back(box); }
+	void drawCobwebBorders();
+
 	std::vector<aabb3f> *getSelectionBoxes() { return &m_selection_boxes; }
 
 	void setSelectionPos(const v3f &pos, const v3s16 &camera_offset);
@@ -173,8 +178,10 @@ private:
 	video::SMaterial m_selection_material;
 	video::SMaterial m_block_bounds_material;
 	video::SMaterial m_entity_hitbox_material;
+	video::SMaterial m_cobweb_border_material;
 
 	std::vector<EntityHitbox> m_entity_hitboxes;
+	std::vector<aabb3f> m_cobweb_borders;
 
 	irr_ptr<scene::SMeshBuffer> m_rotation_mesh_buffer;
 

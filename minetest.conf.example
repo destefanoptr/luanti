@@ -756,6 +756,12 @@
 #    type: bool
 # show_entity_hitboxes_only_target = false
 
+#    Show the block-like borders around the cobwebs of Mineclonia, like the
+#    selection box of a normal block. The cobwebs keep their normal look and
+#    behavior. This is done on the client, so it also works on servers.
+#    type: bool
+# show_cobweb_borders = true
+
 #    Selection box border color (R,G,B).
 #    type: string
 # selectionbox_color = (0,0,0)

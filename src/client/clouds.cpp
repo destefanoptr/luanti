@@ -112,7 +112,8 @@ void Clouds::updateMesh()
 	m_last_noise_center = center_of_drawing_in_noise_i;
 	m_mesh_valid = true;
 
-	const u32 num_faces_to_draw = is3D() ? 6 : 1;
+	const bool is_3d = is3D();
+	const u32 num_faces_to_draw = is_3d ? 6 : 1;
 
 	// The world position of the integer center point of drawing in the noise
 	v2f world_center_of_drawing_in_noise_f = v2f(
@@ -145,7 +146,10 @@ void Clouds::updateMesh()
 
 	// Read noise
 
-	std::vector<bool> grid(m_cloud_radius_i * 2 * m_cloud_radius_i * 2);
+	const u32 grid_size = m_cloud_radius_i * 2 * m_cloud_radius_i * 2;
+	if (m_grid.size() != grid_size)
+		m_grid.assign(grid_size, false);
+	auto &grid = m_grid;
 
 	for(s16 zi = -m_cloud_radius_i; zi < m_cloud_radius_i; zi++) {
 		u32 si = (zi + m_cloud_radius_i) * m_cloud_radius_i * 2 + m_cloud_radius_i;
@@ -159,6 +163,8 @@ void Clouds::updateMesh()
 			);
 		}
 	}
+
+	const bool soft_clouds_enabled = g_settings->getBool("soft_clouds");
 
 
 	auto *mb = m_meshbuffer.get();
@@ -206,10 +212,9 @@ void Clouds::updateMesh()
 
 		const f32 rx = cloud_size / 2.0f;
 		// if clouds are flat, the top layer should be at the given height
-		const f32 ry = is3D() ? m_params.thickness * BS : 0.0f;
+		const f32 ry = is_3d ? m_params.thickness * BS : 0.0f;
 		const f32 rz = cloud_size / 2;
 
-		bool soft_clouds_enabled = g_settings->getBool("soft_clouds");
 		for (u32 i = 0; i < num_faces_to_draw; i++)
 		{
 			switch (i)

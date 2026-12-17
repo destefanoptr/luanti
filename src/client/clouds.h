@@ -161,6 +161,8 @@ private:
 	v2s16 m_last_noise_center;
 	// Was the mesh ever generated?
 	bool m_mesh_valid = false;
+	// Reused grid of cloud cells (avoids reallocating on every mesh update)
+	std::vector<bool> m_grid;
 
 	aabb3f m_box{{0.0f, 0.0f, 0.0f}};
 	v2f m_origin;

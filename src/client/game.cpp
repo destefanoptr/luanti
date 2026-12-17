@@ -205,7 +205,6 @@ public:
 
 		v3f camera_position = m_client->getCamera()->getPosition();
 		m_camera_position_pixel.set(camera_position, services);
-		m_camera_position_pixel.set(camera_position, services);
 
 		m_texel_size0_vertex.set(m_texel_size0, services);
 		m_texel_size0_pixel.set(m_texel_size0, services);
@@ -223,13 +222,13 @@ public:
 
 		const AutoExposure &exposure_params = lighting.exposure;
 		std::array<float, 7> exposure_buffer = {
-			std::pow(2.0f, exposure_params.luminance_min),
-			std::pow(2.0f, exposure_params.luminance_max),
+			std::exp2(exposure_params.luminance_min),
+			std::exp2(exposure_params.luminance_max),
 			exposure_params.exposure_correction,
 			exposure_params.speed_dark_bright,
 			exposure_params.speed_bright_dark,
 			exposure_params.center_weight_power,
-			powf(2.f, m_post_processing_enabled ? m_user_exposure_compensation : 0.f)
+			std::exp2(m_post_processing_enabled ? m_user_exposure_compensation : 0.f)
 		};
 		m_exposure_params_pixel.set(exposure_buffer.data(), services);
 
@@ -250,51 +249,57 @@ public:
 
 		// Light motion blur: blur along the camera rotation of this frame.
 		{
-			float frame_time = m_client->getAnimationTime();
-			if (frame_time != m_last_motion_frame) {
-				m_last_motion_frame = frame_time;
-				Camera *camera = m_client->getCamera();
-				v2f target;
-				if (camera) {
-					const f32 tan_half_x = std::max(std::tan(camera->getFovX() * 0.5f), 1e-4f);
-					const f32 tan_half_y = std::max(std::tan(camera->getFovY() * 0.5f), 1e-4f);
-					m_motion_blur_tan_half_fov = v2f(tan_half_x, tan_half_y);
+			v2f motion_blur(0.0f);
+			if (m_motion_blur) {
+				float frame_time = m_client->getAnimationTime();
+				if (frame_time != m_last_motion_frame) {
+					m_last_motion_frame = frame_time;
+					Camera *camera = m_client->getCamera();
+					v2f target;
+					if (camera) {
+						const f32 tan_half_x = std::max(std::tan(camera->getFovX() * 0.5f), 1e-4f);
+						const f32 tan_half_y = std::max(std::tan(camera->getFovY() * 0.5f), 1e-4f);
+						m_motion_blur_tan_half_fov = v2f(tan_half_x, tan_half_y);
 
-					v3f dir = camera->getDirection();
-					if (dir.getLength() > 1e-6f)
-						dir.normalize();
+						v3f dir = camera->getDirection();
+						if (dir.getLength() > 1e-6f)
+							dir.normalize();
 
-					if (m_motion_blur && m_has_prev_camera_dir) {
-						const v3f world_up(0.0f, 1.0f, 0.0f);
-						v3f right = world_up.crossProduct(dir);
-						if (right.getLength() > 1e-6f)
-							right.normalize();
-						v3f cam_up = dir.crossProduct(right);
-						if (cam_up.getLength() > 1e-6f)
-							cam_up.normalize();
+						if (m_has_prev_camera_dir) {
+							const v3f world_up(0.0f, 1.0f, 0.0f);
+							v3f right = world_up.crossProduct(dir);
+							if (right.getLength() > 1e-6f)
+								right.normalize();
+							v3f cam_up = dir.crossProduct(right);
+							if (cam_up.getLength() > 1e-6f)
+								cam_up.normalize();
 
-						// Image motion at the screen center for this frame's camera
-						// rotation: positive X moves right, positive Y moves up.
-						target = v2f(
-							m_prev_camera_dir.dotProduct(right),
-							m_prev_camera_dir.dotProduct(cam_up));
-						// Shutter factor: 180 degree shutter = half a frame.
-						target *= 0.5f;
+							// Image motion at the screen center for this frame's camera
+							// rotation: positive X moves right, positive Y moves up.
+							target = v2f(
+								m_prev_camera_dir.dotProduct(right),
+								m_prev_camera_dir.dotProduct(cam_up));
+							// Shutter factor: 180 degree shutter = half a frame.
+							target *= 0.5f;
 
-						// Smooth changes so the blur does not flicker frame to frame.
-						f32 dt = std::max(m_client->getAnimationDelta(), 0.0f);
-						f32 k = 1.0f - std::exp(-dt * 25.0f);
-						m_motion_blur_vec += (target - m_motion_blur_vec) * k;
+							// Smooth changes so the blur does not flicker frame to frame.
+							f32 dt = std::max(m_client->getAnimationDelta(), 0.0f);
+							f32 k = 1.0f - std::exp(-dt * 25.0f);
+							m_motion_blur_vec += (target - m_motion_blur_vec) * k;
+						}
+
+						m_prev_camera_dir = dir;
+						m_has_prev_camera_dir = true;
+					} else {
+						m_motion_blur_vec = v2f(0.0f);
 					}
-
-					m_prev_camera_dir = dir;
-					m_has_prev_camera_dir = true;
-				} else {
-					m_motion_blur_vec = v2f(0.0f);
 				}
+				motion_blur = m_motion_blur_vec;
+			} else {
+				m_motion_blur_vec = v2f(0.0f);
+				m_has_prev_camera_dir = false;
 			}
 
-			v2f motion_blur = m_motion_blur ? m_motion_blur_vec : v2f(0.0f);
 			m_motion_blur_pixel.set(motion_blur, services);
 			m_motion_blur_tan_half_fov_pixel.set(m_motion_blur_tan_half_fov, services);
 		}
@@ -3249,6 +3254,9 @@ void Game::processPlayerInteraction(f32 dtime, bool show_hud)
 	// Update the hitboxes of the entities in view
 	updateEntityHitboxes(camera_offset, d);
 
+	// Update the block-like borders around nearby cobwebs
+	updateCobwebBorders(dtime);
+
 	// Allow digging again if button is not pressed
 	if (runData.digging_blocked && !isKeyDown(KeyType::DIG))
 		runData.digging_blocked = false;
@@ -3501,6 +3509,61 @@ void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
 		box.MinEdge += obj_pos;
 		box.MaxEdge += obj_pos;
 		hud->addEntityHitbox(box, in_reach);
+	}
+}
+
+// Mineclonia renders cobwebs as plantlike crosses. This draws a block-shaped
+// outline around each one, like the selection border of a normal block. It is
+// done on the client, so it also works on public servers without a server mod.
+void Game::updateCobwebBorders(f32 dtime)
+{
+	if (!g_settings->getBool("show_cobweb_borders")) {
+		hud->clearCobwebBorders();
+		return;
+	}
+
+	// Node lookups are not free: refresh a few times per second and draw the
+	// cached boxes in between.
+	runData.cobweb_borders_timer -= dtime;
+	if (runData.cobweb_borders_timer > 0.0f)
+		return;
+	runData.cobweb_borders_timer = 0.15f;
+
+	hud->clearCobwebBorders();
+
+	const content_t cobweb_id = nodedef_manager->getId("mcl_core:cobweb");
+	if (cobweb_id == CONTENT_IGNORE)
+		return;
+
+	ClientMap &map = client->getEnv().getClientMap();
+	const v3f camera_pos = camera->getPosition();
+	const v3s16 center = floatToInt(camera_pos, BS);
+	auto is_frustum_culled = camera->getFrustumCuller();
+
+	static constexpr s16 radius = 16;
+	const s16 radius_sq = radius * radius;
+	static const aabb3f box_template(-BS / 2.0f, -BS / 2.0f, -BS / 2.0f,
+			BS / 2.0f, BS / 2.0f, BS / 2.0f);
+
+	for (s16 z = -radius; z <= radius; z++)
+	for (s16 y = -radius; y <= radius; y++)
+	for (s16 x = -radius; x <= radius; x++) {
+		if (x * x + y * y + z * z > radius_sq)
+			continue;
+		const v3s16 p = center + v3s16(x, y, z);
+		bool is_valid_position = false;
+		MapNode n = map.getNode(p, &is_valid_position);
+		if (!is_valid_position || n.getContent() != cobweb_id)
+			continue;
+
+		const v3f node_pos = intToFloat(p, BS);
+		if (is_frustum_culled(node_pos, BS * 0.866f))
+			continue;
+
+		aabb3f box = box_template;
+		box.MinEdge += node_pos;
+		box.MaxEdge += node_pos;
+		hud->addCobwebBorder(box);
 	}
 }
 
@@ -4043,11 +4106,28 @@ void Game::updateFrame(ProfilerGraph *graph, RunStats *stats, f32 dtime,
 		direct_brightness = time_brightness;
 		sunlight_seen = true;
 	} else {
-		float old_brightness = sky->getBrightness();
-		direct_brightness = client->getEnv().getClientMap()
-				.getBackgroundBrightness(MYMIN(runData.fog_range * 1.2, 60 * BS),
-						daynight_ratio, (int)(old_brightness * 255.5), &sunlight_seen)
-				/ 255.0;
+		// Sampling traces up to 50 rays through the map. Refresh it a few
+		// times per second; the sky already smooths brightness over frames.
+		constexpr float sample_interval = 0.1f;
+		const v3f cam_pos = camera->getPosition();
+		runData.background_brightness_timer -= dtime;
+		if (!runData.background_brightness_valid ||
+				runData.background_brightness_timer <= 0.0f ||
+				runData.background_brightness_pos.getDistanceFromSQ(cam_pos) > (2.0f * BS) * (2.0f * BS)) {
+			float old_brightness = sky->getBrightness();
+			direct_brightness = client->getEnv().getClientMap()
+					.getBackgroundBrightness(MYMIN(runData.fog_range * 1.2, 60 * BS),
+							daynight_ratio, (int)(old_brightness * 255.5), &sunlight_seen)
+					/ 255.0;
+			runData.background_direct_brightness = direct_brightness;
+			runData.background_sunlight_seen = sunlight_seen;
+			runData.background_brightness_pos = cam_pos;
+			runData.background_brightness_timer = sample_interval;
+			runData.background_brightness_valid = true;
+		} else {
+			direct_brightness = runData.background_direct_brightness;
+			sunlight_seen = runData.background_sunlight_seen;
+		}
 	}
 
 	float time_of_day_smooth = runData.time_of_day_smooth;

@@ -929,7 +929,9 @@ static u32 transformBuffersToDrawOrder(
 	}
 
 	// iterate in reverse to get closest blocks first
-	std::vector<std::pair<v3f, scene::IMeshBuffer*>> to_merge;
+	// (thread_local to avoid reallocating every frame)
+	thread_local std::vector<std::pair<v3f, scene::IMeshBuffer*>> to_merge;
+	to_merge.clear();
 	for (auto it = src.rbegin(); it != src.rend(); ++it) {
 		v3f translate = get_world_pos(it->first);
 		auto *buf = it->second;
@@ -953,7 +955,8 @@ static u32 transformBuffersToDrawOrder(
 		return static_cast<void*>(l.second) < static_cast<void*>(r.second);
 	});
 	// cache key is a string of sorted raw pointers
-	std::string key;
+	thread_local std::string key;
+	key.clear();
 	key.reserve(sizeof(void*) * to_merge.size());
 	for (auto &it : to_merge)
 		key.append(reinterpret_cast<const char*>(&it.second), sizeof(void*));
@@ -1093,7 +1096,8 @@ void ClientMap::renderMap(video::IVideoDriver* driver, s32 pass)
 		if (pass == scene::ESNRP_SOLID) {
 			// 50 nodes is pretty arbitrary but it should work somewhat nicely
 			float distance_sq = camera_position.getDistanceFromSQ(mesh_sphere_center);
-			bool faraway = distance_sq >= std::pow(BS * 50 + mesh_sphere_radius, 2.0f);
+			const float far_dist = BS * 50 + mesh_sphere_radius;
+			bool faraway = distance_sq >= far_dist * far_dist;
 
 			if (block_mesh->isAnimationForced() || !faraway ||
 					mesh_animate_count < (m_control.range_all ? 200 : 50)) {

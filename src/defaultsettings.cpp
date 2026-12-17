@@ -245,7 +245,7 @@ void set_default_settings()
 	settings->setDefault("show_debug", "true");
 	settings->setDefault("opengl_debug", "true");
 #endif
-	settings->setDefault("fsaa", "2");
+	settings->setDefault("fsaa", "0");
 	settings->setDefault("undersampling", "1");
 	settings->setDefault("world_aligned_mode", "enable");
 	settings->setDefault("autoscale_mode", "disable");
@@ -258,7 +258,7 @@ void set_default_settings()
 	settings->setDefault("tooltip_append_itemname", "false");
 	settings->setDefault("fps_max", "60");
 	settings->setDefault("fps_max_unfocused", "10");
-	settings->setDefault("viewing_range", "200");
+	settings->setDefault("viewing_range", "100");
 	settings->setDefault("client_mesh_chunk", "2");
 	settings->setDefault("screen_w", "1024");
 	settings->setDefault("screen_h", "600");
@@ -275,7 +275,7 @@ void set_default_settings()
 	settings->setDefault("fullbright", "false");
 	// Client-side light motion blur (toggle in the pause menu)
 	settings->setDefault("motion_blur", "false");
-	settings->setDefault("performance_tradeoffs", "false");
+	settings->setDefault("performance_tradeoffs", "true");
 	settings->setDefault("array_texture_max", "65535");
 	settings->setDefault("lighting_alpha", "0.0");
 	settings->setDefault("lighting_beta", "1.5");
@@ -292,9 +292,9 @@ void set_default_settings()
 	settings->setDefault("view_bobbing_amount", "1.0");
 	settings->setDefault("wielditem_bobbing", "true");
 	settings->setDefault("enable_dig_particles", "true");
-	settings->setDefault("enable_3d_clouds", "true");
+	settings->setDefault("enable_3d_clouds", "false");
 	settings->setDefault("soft_clouds", "false");
-	settings->setDefault("cloud_radius", "12");
+	settings->setDefault("cloud_radius", "8");
 	settings->setDefault("menu_clouds", "true");
 	settings->setDefault("menu_theme", "light");
 	settings->setDefault("translucent_liquids", "true");
@@ -337,6 +337,7 @@ void set_default_settings()
 	settings->setDefault("show_entity_selectionbox", "false");
 	settings->setDefault("show_entity_hitboxes", "false");
 	settings->setDefault("show_entity_hitboxes_only_target", "false");
+	settings->setDefault("show_cobweb_borders", "true");
 	settings->setDefault("arm_inertia", "true");
 	settings->setDefault("hurt_flash_enabled", "true");
 	settings->setDefault("show_nametag_backgrounds", "true");
@@ -344,14 +345,14 @@ void set_default_settings()
 	settings->setDefault("zoom_unrestricted", "false");
 	settings->setDefault("show_block_bounds_radius_near", "4");
 	settings->setDefault("transparency_sorting_group_by_buffers", "true");
-	settings->setDefault("transparency_sorting_distance", "16");
+	settings->setDefault("transparency_sorting_distance", "8");
 
 	settings->setDefault("enable_minimap", "true");
 	settings->setDefault("minimap_shape_round", "true");
 	settings->setDefault("minimap_double_scan_height", "true");
 
 	// Effects
-	settings->setDefault("enable_post_processing", "true");
+	settings->setDefault("enable_post_processing", "false");
 	settings->setDefault("post_processing_texture_bits", "10");
 	settings->setDefault("directional_colored_fog", "true");
 	settings->setDefault("inventory_items_animations", "false");
@@ -368,7 +369,7 @@ void set_default_settings()
 	settings->setDefault("enable_waving_plants", "false");
 	settings->setDefault("exposure_compensation", "0.0");
 	settings->setDefault("enable_auto_exposure", "false");
-	settings->setDefault("debanding", "true");
+	settings->setDefault("debanding", "false");
 	settings->setDefault("antialiasing", "none");
 	settings->setDefault("fxaa", "false");
 	settings->setDefault("enable_bloom", "false");

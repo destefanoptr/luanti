@@ -127,6 +127,10 @@ Hud::Hud(Client *client, LocalPlayer *player,
 	m_entity_hitbox_material.Thickness =
 			rangelim(g_settings->getS16("selectionbox_width"), 1, 5);
 
+	// Initialize m_cobweb_border_material (block-like cobweb borders)
+	m_cobweb_border_material.MaterialType = video::EMT_SOLID;
+	m_cobweb_border_material.Thickness = 4;
+
 	// Prepare mesh for compass drawing
 	m_rotation_mesh_buffer.reset(new scene::SMeshBuffer());
 	auto *b = m_rotation_mesh_buffer.get();
@@ -1408,6 +1412,25 @@ void Hud::drawEntityHitboxes()
 	for (const auto &hitbox : m_entity_hitboxes) {
 		driver->draw3DBox(hitbox.box,
 				hitbox.in_reach ? color_in_reach : color_out_of_reach);
+	}
+
+	driver->setTransform(video::ETS_WORLD, oldtransform);
+}
+
+void Hud::drawCobwebBorders()
+{
+	if (m_cobweb_borders.empty())
+		return;
+
+	driver->setMaterial(m_cobweb_border_material);
+	const core::matrix4 oldtransform = driver->getTransform(video::ETS_WORLD);
+
+	core::matrix4 translate;
+	translate.setTranslation(-intToFloat(m_camera_offset, BS));
+	driver->setTransform(video::ETS_WORLD, translate);
+
+	for (const auto &box : m_cobweb_borders) {
+		driver->draw3DBox(box, video::SColor(255, 255, 255, 255));
 	}
 
 	driver->setTransform(video::ETS_WORLD, oldtransform);

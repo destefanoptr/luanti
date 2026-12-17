@@ -336,9 +336,9 @@ MeshUpdateManager::MeshUpdateManager(Client *client):
 {
 	int number_of_threads = rangelim(g_settings->getS32("mesh_generation_threads"), 0, 8);
 
-	// Automatically use 25% of the system cores for mesh generation, max 3
+	// Automatically use half of the system cores for mesh generation, max 4
 	if (number_of_threads == 0)
-		number_of_threads = std::min(3U, Thread::getNumberOfProcessors() / 4);
+		number_of_threads = std::min(4U, std::max(1U, Thread::getNumberOfProcessors() / 2));
 
 	// use at least one thread
 	number_of_threads = std::max(1, number_of_threads);

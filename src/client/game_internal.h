@@ -77,6 +77,17 @@ struct GameRunData {
 	v3f update_draw_list_last_cam_dir;
 
 	float time_of_day_smooth;
+
+	// Cached result of the background brightness sampling (expensive raycasts
+	// in ClientMap::getBackgroundBrightness).
+	float background_direct_brightness = 1.0f;
+	bool background_sunlight_seen = true;
+	bool background_brightness_valid = false;
+	float background_brightness_timer = 0.0f;
+	v3f background_brightness_pos;
+
+	// Refresh timer for the block-like borders around nearby cobwebs.
+	float cobweb_borders_timer = 0.0f;
 };
 
 struct ClientEventHandler
@@ -216,6 +227,10 @@ protected:
 	 * @param[in] reach         reach of the wielded item, in nodes
 	 */
 	void updateEntityHitboxes(const v3s16 &camera_offset, f32 reach);
+	/*!
+	 * Updates the block-like borders around the cobwebs near the player.
+	 */
+	void updateCobwebBorders(f32 dtime);
 	void handlePointingAtNothing(const ItemStack &playerItem);
 	void handlePointingAtNode(const PointedThing &pointed,
 			const ItemStack &selected_item, const ItemStack &hand_item, f32 dtime);
