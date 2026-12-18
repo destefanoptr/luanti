@@ -3252,7 +3252,7 @@ void Game::processPlayerInteraction(f32 dtime, bool show_hud)
 	hud->updateSelectionMesh(camera_offset);
 
 	// Update the hitboxes of the entities in view
-	updateEntityHitboxes(camera_offset, d);
+	updateEntityHitboxes(camera_offset);
 
 	// Update the block-like borders around nearby cobwebs
 	updateCobwebBorders(dtime);
@@ -3432,7 +3432,7 @@ PointedThing Game::updatePointedThing(
 }
 
 
-void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
+void Game::updateEntityHitboxes(const v3s16 &camera_offset)
 {
 	hud->clearEntityHitboxes();
 
@@ -3454,7 +3454,6 @@ void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
 	}
 
 	auto is_frustum_culled = camera->getFrustumCuller();
-	const f32 reach_distance = reach * BS;
 	const bool only_target = g_settings->getBool("show_entity_hitboxes_only_target");
 
 	for (const auto &entry : objects) {
@@ -3498,9 +3497,10 @@ void Game::updateEntityHitboxes(const v3s16 &camera_offset, f32 reach)
 				std::sqrt(pointed.distanceSq) < distance - 0.5f * BS)
 			continue;
 
-		// Red only when the entity is in reach and the crosshair points at it
-		const bool in_reach = obj == runData.selected_object &&
-				distance <= reach_distance;
+		// Red when the crosshair points at the entity in reach. The raycast of
+		// updatePointedThing uses the reach of the wielded item, so this is the
+		// same condition that turns the crosshair red.
+		const bool in_reach = obj == runData.selected_object;
 
 		// Hide the hitboxes that cannot turn red, if requested
 		if (only_target && !in_reach)

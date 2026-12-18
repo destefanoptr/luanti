@@ -222,11 +222,10 @@ protected:
 	/*!
 	 * Updates the hitboxes of the entities in view (show_entity_hitboxes).
 	 * Entities hidden behind nodes are not drawn. Hitboxes turn red when
-	 * the entity is in reach and the crosshair points at it.
+	 * the crosshair points at the entity in reach.
 	 * @param[in] camera_offset offset of the camera
-	 * @param[in] reach         reach of the wielded item, in nodes
 	 */
-	void updateEntityHitboxes(const v3s16 &camera_offset, f32 reach);
+	void updateEntityHitboxes(const v3s16 &camera_offset);
 	/*!
 	 * Updates the block-like borders around the cobwebs near the player.
 	 */
