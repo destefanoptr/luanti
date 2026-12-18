@@ -11,6 +11,7 @@
 #include <ISceneNode.h>
 #include <AnimatedMeshSceneNode.h>
 #include "client/client.h"
+#include "client/client_skins.h"
 #include "client/renderingengine.h"
 #include "client/sound.h"
 #include "client/texturesource.h"
@@ -1472,6 +1473,15 @@ void GenericCAO::updateTextures(std::string mod)
 				std::string texturestring = m_prop.textures[texture_idx];
 				if (texturestring.empty())
 					continue; // Empty texture string means don't modify that material
+				// Replace the skin texture of the local player with the one
+				// selected in the client-side skin menu. Keep blank.png so
+				// effects like invisibility still work.
+				if (m_is_local_player && texture_idx == 0 &&
+						texturestring != "blank.png") {
+					auto *skins = m_client->getClientSkins();
+					if (skins && !skins->getActiveTexture().empty())
+						texturestring = skins->getActiveTexture();
+				}
 				texturestring += mod;
 
 				// Set material flags and texture

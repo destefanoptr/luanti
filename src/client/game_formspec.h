@@ -51,6 +51,8 @@ struct GameFormSpec
 	void showTotemCounterFormspec();
 	// Shows the client-side waypoints menu.
 	void showWaypointsFormspec();
+	// Shows the client-side Minecraft skin selector.
+	void showSkinFormspec();
 
 	void update();
 	void disableDebugView();
@@ -90,6 +92,9 @@ private:
 
 	// Selected waypoint (0-based), kept when the menu is redrawn.
 	int m_waypoint_selection = -1;
+
+	// Current page of the skin selector.
+	int m_skin_page = 0;
 
 	bool handleEmptyFormspec(const std::string &formspec, const std::string &formname);
 

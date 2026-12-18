@@ -16,12 +16,14 @@
 #include "client/renderingengine.h"
 #include "client/sound.h"
 #include "client/texturesource.h"
+#include "client/client_skins.h"
 #include "client/client_waypoints.h"
 #include "camera.h"
 #include "filesys.h"
 #include "game.h"
 #include "gettext.h"
 #include "gettime.h"
+#include "gui/mainmenumanager.h"
 #include "guiscalingfilter.h"
 #include "item_visuals_manager.h"
 #include "itemdef.h"
@@ -164,6 +166,7 @@ Client::Client(
 	m_env.setLocalPlayer(new LocalPlayer(this, playername));
 
 	m_client_waypoints = std::make_unique<ClientWaypoints>();
+	m_client_skins = std::make_unique<ClientSkins>(this);
 
 	// Make the mod storage database and begin the save for later
 	m_mod_storage_database =
@@ -383,6 +386,7 @@ Client::~Client()
 
 	m_minimap.reset();
 	m_client_waypoints.reset();
+	m_client_skins.reset();
 	m_media_downloader.reset();
 
 	// Write the changes and delete
@@ -1784,6 +1788,15 @@ void Client::typeChatMessage(const std::wstring &message)
 	auto message_utf8 = wide_to_utf8(message);
 	infostream << "Typed chat message: \"" << message_utf8 << "\"" << std::endl;
 
+	// "...": open the client-side skin selector.
+	if (message_utf8 == "/skin" || message_utf8 == ".skin" ||
+			message_utf8.rfind("/skin ", 0) == 0 ||
+			message_utf8.rfind(".skin ", 0) == 0) {
+		if (g_gamecallback)
+			g_gamecallback->openSkinMenu();
+		return;
+	}
+
 	// If message was consumed by script API, don't send it to server
 	if (m_mods_loaded && m_script->on_sending_message(message_utf8))
 		return;
@@ -1906,6 +1919,8 @@ void Client::afterContentReceived()
 	m_rendering_engine->draw_load_screen(wstrgettext("Loading textures..."),
 			guienv, m_tsrc, 0, 66);
 	m_tsrc->rebuildImagesAndTextures();
+	if (m_client_skins)
+		m_client_skins->loadSavedSelection();
 
 	infostream<<"- Rebuilding shaders"<<std::endl;
 	m_rendering_engine->draw_load_screen(wstrgettext("Rebuilding shaders..."),

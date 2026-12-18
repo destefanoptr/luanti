@@ -317,6 +317,8 @@ public:
 	// ffs this HAS TO BE a string copy! See #5739 if you think otherwise
 	// Reason: updateTextures(m_previous_texture_modifier);
 	void updateTextures(std::string mod);
+	// Reapply the current textures, e.g. after changing the local skin.
+	void refreshTextures() { updateTextures(m_current_texture_modifier); }
 
 	void updateAnimation(u16 track_nr);
 	void setLocalPlayerAnimation(LocalPlayerAnimation local_anim, float speed);

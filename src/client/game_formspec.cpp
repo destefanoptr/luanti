@@ -4,6 +4,8 @@
 
 #include "game_formspec.h"
 
+#include <IAnimatedMesh.h>
+#include <cctype>
 #include <iomanip>
 #include <iterator>
 #include <optional>
@@ -13,6 +15,7 @@
 #include "nodemetadata.h"
 #include "renderingengine.h"
 #include "client.h"
+#include "client/client_skins.h"
 #include "client/client_waypoints.h"
 #include "scripting_client.h"
 #include "cpp_api/s_client_common.h"
@@ -349,6 +352,79 @@ struct WaypointFormspecHandler : public TextDest
 private:
 	Client *m_client;
 	int *m_selection;
+};
+
+struct SkinFormspecHandler : public TextDest
+{
+	SkinFormspecHandler(ClientSkins *skins, int *page) :
+		m_skins(skins), m_page(page)
+	{
+		m_formname = "MT_SKINS";
+	}
+
+	void gotText(const StringMap &fields) override
+	{
+		if (!m_skins)
+			return;
+
+		if (fields.find("btn_skin_reset") != fields.end()) {
+			m_skins->reset();
+			*m_page = 0;
+			g_gamecallback->openSkinMenu();
+			return;
+		}
+
+		if (fields.find("btn_skin_refresh") != fields.end()) {
+			m_skins->refresh();
+			*m_page = 0;
+			g_gamecallback->openSkinMenu();
+			return;
+		}
+
+		if (fields.find("btn_skin_prev") != fields.end()) {
+			if (*m_page > 0)
+				(*m_page)--;
+			g_gamecallback->openSkinMenu();
+			return;
+		}
+
+		if (fields.find("btn_skin_next") != fields.end()) {
+			(*m_page)++;
+			g_gamecallback->openSkinMenu();
+			return;
+		}
+
+		for (const auto &kv : fields) {
+			const std::string &name = kv.first;
+			if (name.rfind("btn_skin_", 0) != 0)
+				continue;
+			std::string number = name.substr(9);
+			if (number.empty())
+				continue;
+
+			std::size_t index = 0;
+			bool valid = true;
+			for (char c : number) {
+				if (!std::isdigit((unsigned char)c)) {
+					valid = false;
+					break;
+				}
+				index = index * 10 + (std::size_t)(c - '0');
+				if (index > 100000)
+					break;
+			}
+			if (!valid)
+				continue;
+
+			if (m_skins->equipIndex(index))
+				g_gamecallback->openSkinMenu();
+			return;
+		}
+	}
+
+private:
+	ClientSkins *m_skins = nullptr;
+	int *m_page = nullptr;
 };
 
 struct HardcodedPauseFormspecHandler : public TextDest
@@ -1316,6 +1392,125 @@ void GameFormSpec::showWaypointsFormspec()
 	m_formspec->doPause = true;
 }
 
+void GameFormSpec::showSkinFormspec()
+{
+	ClientSkins *skins = m_client->getClientSkins();
+	if (!skins)
+		return;
+
+	skins->refresh();
+	(void)handleEmptyFormspec("", "MT_SKINS");
+
+	const auto &entries = skins->getEntries();
+	static const int PAGE_SIZE = 8;
+	const int page_count = std::max(1,
+			((int)entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+	if (m_skin_page < 0)
+		m_skin_page = 0;
+	if (m_skin_page >= page_count)
+		m_skin_page = page_count - 1;
+	const int page_start = m_skin_page * PAGE_SIZE;
+	const int page_end = std::min((int)entries.size(),
+			page_start + PAGE_SIZE);
+
+	// Use the Mineclonia player model for the preview when it is available.
+	std::string preview_mesh;
+	for (const char *candidate : {"mcl_armor_character.b3d", "character.b3d"}) {
+		if (auto *mesh = m_client->getMesh(candidate)) {
+			mesh->drop();
+			preview_mesh = candidate;
+			break;
+		}
+	}
+
+	std::ostringstream os;
+	os << "formspec_version[2]";
+	os << "size[10.5,7.5,true]";
+	// TRANSLATORS: Title of the skin selection menu
+	os << "label[0.4,0.25;" << strgettext("Skins") << "]";
+
+	const std::string &active = skins->getActiveFilename();
+	if (active.empty()) {
+		// TRANSLATORS: Skin menu, no custom skin is equipped
+		os << "label[0.4,0.65;" << strgettext("Equipped: server skin") << "]";
+	} else {
+		// TRANSLATORS: Skin menu, name of the equipped skin
+		os << "label[0.4,0.65;" << escapeFormspecText(
+				std::string(strgettext("Equipped: ")) + active) << "]";
+	}
+
+	if (entries.empty()) {
+		// TRANSLATORS: Skin menu, shown when the skin folder has no valid PNGs
+		os << "label[0.4,1.4;" << escapeFormspecText(strgettext(
+				"No skins found. Put 64x64 or 64x32 PNG files in the skin folder."))
+				<< "]";
+		// TRANSLATORS: Skin menu, path of the skin folder
+		os << "label[0.4,1.85;" << escapeFormspecText(truncateUtf8(
+				std::string(strgettext("Folder: ")) + ClientSkins::getSkinFolder(),
+				60)) << "]";
+	} else {
+		static const float cell_w = 2.45f;
+		static const float cell_h = 2.55f;
+		static const float start_x = 0.45f;
+		static const float start_y = 1.05f;
+
+		for (int i = page_start; i < page_end; i++) {
+			const auto &entry = entries[i];
+			const int j = i - page_start;
+			const float x = start_x + (j % 4) * cell_w;
+			const float y = start_y + (j / 4) * cell_h;
+
+			if (!preview_mesh.empty()) {
+				os << "model[" << (x + 0.35f) << "," << y
+						<< ";1.7,1.8;skin_preview_" << i << ";"
+						<< preview_mesh << ";" << entry.texture
+						<< ",blank.png,blank.png;-10,200;false;false;0,0]";
+			} else {
+				os << "image[" << (x + 0.1f) << "," << (y + 0.25f)
+						<< ";2.25,1.125;" << entry.texture << "]";
+			}
+
+			std::string label = entry.name;
+			if (entry.filename == active)
+				label = "> " + label;
+			os << "button[" << (x + 0.1f) << "," << (y + 1.9f)
+					<< ";2.25,0.55;btn_skin_" << i << ";"
+					<< escapeFormspecText(truncateUtf8(label, 20)) << "]";
+		}
+
+		if (page_count > 1) {
+			if (m_skin_page > 0)
+				os << "button[0.4,6.2;1.2,0.6;btn_skin_prev;<]";
+			os << "label[1.8,6.35;" << (m_skin_page + 1) << " / "
+					<< page_count << "]";
+			if (m_skin_page + 1 < page_count)
+				os << "button[2.8,6.2;1.2,0.6;btn_skin_next;>]";
+		}
+	}
+
+	// TRANSLATORS: Skin menu button, rescan the skin folder
+	os << "button[0.4,6.95;3.0,0.45;btn_skin_refresh;"
+			<< strgettext("Refresh folder") << "]";
+	// TRANSLATORS: Skin menu button, go back to the skin sent by the server
+	os << "button[3.55,6.95;3.0,0.45;btn_skin_reset;"
+			<< strgettext("Use server skin") << "]";
+	// TRANSLATORS: Skin menu button, close the menu
+	os << "button_exit[6.7,6.95;3.4,0.45;btn_skin_close;"
+			<< strgettext("Close") << "]";
+
+	FormspecFormSource *fs_src = new FormspecFormSource(os.str());
+	SkinFormspecHandler *txt_dst =
+			new SkinFormspecHandler(skins, &m_skin_page);
+
+	GUIFormSpecMenu::create(m_formspec, m_client,
+			m_rendering_engine->get_gui_env(),
+			fs_src, txt_dst, m_client->getFormspecPrepend(),
+			m_client->getSoundManager());
+	m_formspec->setName("MT_SKINS");
+	m_formspec->setFocus("btn_skin_refresh");
+	m_formspec->doPause = true;
+}
+
 void GameFormSpec::showDeathFormspecLegacy()
 {
 	static std::string formspec_str =
@@ -1447,6 +1642,11 @@ bool GameFormSpec::handleCallbacks()
 	if (g_gamecallback->waypoints_requested) {
 		showWaypointsFormspec();
 		g_gamecallback->waypoints_requested = false;
+	}
+
+	if (g_gamecallback->skin_requested) {
+		showSkinFormspec();
+		g_gamecallback->skin_requested = false;
 	}
 
 	if (g_gamecallback->changepassword_requested) {

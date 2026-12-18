@@ -47,6 +47,7 @@ class ParticleManager;
 class RenderingEngine;
 class SingleMediaDownloader;
 class ClientScripting;
+class ClientSkins;
 class ClientWaypoints;
 class SSCSMController;
 struct ChatMessage;
@@ -357,6 +358,7 @@ public:
 
 	Minimap* getMinimap() { return m_minimap.get(); }
 	ClientWaypoints *getClientWaypoints() { return m_client_waypoints.get(); }
+	ClientSkins *getClientSkins() { return m_client_skins.get(); }
 	void setCamera(Camera* camera) { m_camera = camera; }
 
 	Camera* getCamera () { return m_camera; }
@@ -368,6 +370,7 @@ public:
 	const NodeDefManager* getNodeDefManager() override;
 	const ICraftDefManager* getCraftDefManager() const override;
 	ITextureSource* getTextureSource();
+	IWritableTextureSource *getWritableTextureSource() { return m_tsrc; }
 	virtual IWritableShaderSource* getShaderSource();
 	u16 allocateUnknownNodeId(const std::string &name) override;
 	virtual ISoundManager* getSoundManager();
@@ -525,6 +528,7 @@ private:
 	Camera *m_camera = nullptr;
 	std::unique_ptr<Minimap> m_minimap;
 	std::unique_ptr<ClientWaypoints> m_client_waypoints;
+	std::unique_ptr<ClientSkins> m_client_skins;
 
 	// Server serialization version
 	u8 m_server_ser_ver;
