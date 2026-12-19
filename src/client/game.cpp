@@ -3902,6 +3902,7 @@ void Game::handlePointingAtObject(const PointedThing &pointed, const ItemStack &
 			infostream << "Punched object" << std::endl;
 			runData.punching = true;
 			runData.nodig_delay_timer = std::max(0.15f, getRepeatDigTime());
+			camera->setDigging(0, true);
 		}
 
 					if (do_punch_damage) {
