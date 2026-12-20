@@ -73,6 +73,9 @@ public:
 	void drawHotbar(const v2s32 &pos, const v2f &offset, u16 direction, const v2f &align);
 	void resizeHotbar();
 	void drawCrosshair();
+	// Draws the attack cooldown bar under the crosshair.
+	void drawAttackCooldownBar();
+	void setAttackCooldownRatio(f32 ratio) { m_attack_cooldown_ratio = ratio; }
 	void drawSelectionMesh();
 	void updateSelectionMesh(const v3s16 &camera_offset);
 
@@ -161,6 +164,7 @@ private:
 	v3s16 m_camera_offset;
 	v2u32 m_screensize;
 	v2s32 m_displaycenter;
+	f32 m_attack_cooldown_ratio = 1.0f;
 	s32 m_hotbar_imagesize; // Takes hud_scaling into account, updated by resizeHotbar()
 	s32 m_padding; // Takes hud_scaling into account, updated by resizeHotbar()
 	video::SColor hbar_colors[4];

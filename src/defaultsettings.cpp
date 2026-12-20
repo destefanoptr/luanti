@@ -329,6 +329,9 @@ void set_default_settings()
 	// Hidden hunger saturation drawn behind the Mineclonia hunger bar
 	// (client-side, see Hud::drawSaturationOverlay)
 	settings->setDefault("saturation_hud_enabled", "true");
+	// Loading bar under the crosshair that shows the attack cooldown until
+	// the next hit has maximum power (client-side)
+	settings->setDefault("attack_cooldown_bar_enabled", "true");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

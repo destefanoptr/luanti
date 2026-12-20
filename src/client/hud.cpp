@@ -1386,6 +1386,45 @@ void Hud::drawCrosshair()
 	}
 }
 
+void Hud::drawAttackCooldownBar()
+{
+	if (!g_settings->getBool("attack_cooldown_bar_enabled"))
+		return;
+
+	const f32 ratio = core::clamp(m_attack_cooldown_ratio, 0.0f, 1.0f);
+	// Hide the bar when the next hit already has maximum power.
+	if (ratio >= 1.0f)
+		return;
+
+	const s32 bar_w = core::round32(48.0f * m_scale_factor);
+	const s32 bar_h = core::round32(5.0f * m_scale_factor);
+	if (bar_w < 8 || bar_h < 2)
+		return;
+
+	const s32 border = std::max(1, core::round32(1.0f * m_scale_factor));
+	const s32 gap = core::round32(14.0f * m_scale_factor);
+	const s32 x1 = m_displaycenter.X - bar_w / 2;
+	const s32 y1 = m_displaycenter.Y + gap;
+	const s32 x2 = x1 + bar_w;
+	const s32 y2 = y1 + bar_h;
+
+	// Border and dark background.
+	driver->draw2DRectangle(video::SColor(190, 0, 0, 0),
+			core::rect<s32>(x1 - border, y1 - border, x2 + border, y2 + border));
+	driver->draw2DRectangle(video::SColor(120, 30, 30, 30),
+			core::rect<s32>(x1, y1, x2, y2));
+
+	// Fill: goes from red (just hit) to yellow/white (full power ready).
+	const s32 fill_w = core::round32(bar_w * ratio);
+	if (fill_w > 0) {
+		const u32 r = (u32)std::lround(220.0f + 35.0f * ratio);
+		const u32 g = (u32)std::lround(60.0f + 195.0f * ratio);
+		const u32 b = (u32)std::lround(40.0f + 40.0f * ratio);
+		driver->draw2DRectangle(video::SColor(235, r, g, b),
+				core::rect<s32>(x1, y1, x1 + fill_w, y2));
+	}
+}
+
 void Hud::setSelectionPos(const v3f &pos, const v3s16 &camera_offset)
 {
 	m_camera_offset = camera_offset;

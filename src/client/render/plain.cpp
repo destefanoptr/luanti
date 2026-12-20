@@ -47,8 +47,10 @@ void DrawHUD::run(PipelineContext &context)
 
 		context.hud->resizeHotbar();
 
-		if (context.draw_crosshair)
+		if (context.draw_crosshair) {
 			context.hud->drawCrosshair();
+			context.hud->drawAttackCooldownBar();
+		}
 	}
 
 	context.hud->drawLuaElements(context.client->getCamera()->getOffset(), !context.show_hud);

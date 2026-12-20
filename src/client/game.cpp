@@ -3096,9 +3096,11 @@ void Game::updateCamera(f32 dtime)
 		playeritem.getToolCapabilities(itemdef_manager, &hand);
 
 	float full_punch_interval = playeritem_toolcap.full_punch_interval;
-	float tool_reload_ratio = runData.time_from_last_punch / full_punch_interval;
+	float tool_reload_ratio = full_punch_interval > 0.0f ?
+			runData.time_from_last_punch / full_punch_interval : 1.0f;
 
 	tool_reload_ratio = std::min(tool_reload_ratio, 1.0f);
+	hud->setAttackCooldownRatio(tool_reload_ratio);
 	camera->update(player, dtime, tool_reload_ratio);
 	camera->step(dtime);
 
