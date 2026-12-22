@@ -197,7 +197,6 @@ void Camera::step(f32 dtime)
 		{
 			m_digging_anim = 0;
 			m_digging_button = -1;
-			m_digging_vertical = false;
 		}
 		float lim = 0.15;
 		if(m_digging_anim_was < lim && m_digging_anim >= lim)
@@ -527,14 +526,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	if (m_arm_inertia)
 		addArmInertia(yaw);
 
-	if (tool_reload_ratio >= 1.0f)
-		m_vertical_attack = false;
-
 	// Position the wielded item
 	v3f wield_position = v3f(m_wieldmesh_offset.X, m_wieldmesh_offset.Y, 65);
 	v3f wield_rotation = v3f(-100, 120, -100);
 	wield_position.Y += std::abs(m_wield_change_timer)*320 - 40;
-	if ((m_digging_anim < 0.05 || m_digging_anim > 0.5) && !m_vertical_attack)
+	if(m_digging_anim < 0.05 || m_digging_anim > 0.5)
 	{
 		f32 frac = 1.0;
 		if(m_digging_anim > 0.5)
@@ -549,26 +545,17 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	if (m_digging_button != -1)
 	{
 		f32 digfrac = m_digging_anim;
-		if (m_digging_vertical) {
-			// Entity attack: move the item straight down in a vertical slash,
-			// with only a small forward tilt.
-			const f32 swing = std::sin(digfrac * M_PI);
-			wield_position.Y -= 35.0f * swing;
+		wield_position.X -= 50 * std::sin(std::pow(digfrac, 0.8f) * M_PI);
+		wield_position.Y += 24 * std::sin(digfrac * 1.8 * M_PI);
+		wield_position.Z += 25 * 0.5;
 
-			wield_rotation.X -= 20.0f * swing;
-		} else {
-			wield_position.X -= 50 * std::sin(std::pow(digfrac, 0.8f) * M_PI);
-			wield_position.Y += 24 * std::sin(digfrac * 1.8 * M_PI);
-			wield_position.Z += 25 * 0.5;
-
-			// Euler angles are PURE EVIL, so why not use quaternions?
-			const auto quat_begin = core::quaternion::eulerXYZ(wield_rotation * core::DEGTORAD);
-			const auto quat_end = core::quaternion::eulerXYZ(v3f(80, 30, 100) * core::DEGTORAD);
-			core::quaternion quat_slerp;
-			quat_slerp.slerp(quat_begin, quat_end, std::sin(digfrac * M_PI));
-			quat_slerp.toEulerXYZ(wield_rotation);
-			wield_rotation *= core::RADTODEG;
-		}
+		// Euler angles are PURE EVIL, so why not use quaternions?
+		const auto quat_begin = core::quaternion::eulerXYZ(wield_rotation * core::DEGTORAD);
+		const auto quat_end = core::quaternion::eulerXYZ(v3f(80, 30, 100) * core::DEGTORAD);
+		core::quaternion quat_slerp;
+		quat_slerp.slerp(quat_begin, quat_end, std::sin(digfrac * M_PI));
+		quat_slerp.toEulerXYZ(wield_rotation);
+		wield_rotation *= core::RADTODEG;
 	} else if (m_wielditem_bobbing) {
 		f32 bobfrac = my_modf(m_view_bobbing_anim);
 		wield_position.X -= std::sin(bobfrac*M_PI*2.0) * 3.0;
@@ -621,20 +608,15 @@ void Camera::updateViewingRange()
 	m_cameranode->setFarValue(std::fmax(2000, m_draw_control.wanted_range) * BS);
 }
 
-void Camera::setDigging(s32 button, bool vertical)
+void Camera::setDigging(s32 button)
 {
 	// If placing, do not desynchronize the animation and placement sound.
 	if (button == 1) {
 		m_digging_button = button;
 		m_digging_anim = 0.0f;
-		m_digging_vertical = vertical;
-		if (!vertical)
-			m_vertical_attack = false;
 	} else if (m_digging_button == -1) {
 		// Any other action.
 		m_digging_button = button;
-		m_digging_vertical = vertical;
-		m_vertical_attack = vertical;
 	}
 }
 

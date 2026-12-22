@@ -151,8 +151,7 @@ public:
 
 	// Start digging animation
 	// Pass 0 for left click, 1 for right click
-	// Set vertical to true for an entity attack (vertical swing)
-	void setDigging(s32 button, bool vertical = false);
+	void setDigging(s32 button);
 
 	// Replace the wielded item mesh
 	void wield(const ItemStack &item, bool animate = true);
@@ -251,10 +250,6 @@ private:
 	// If 0, left-click digging animation
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
-	// Whether the current swing is a vertical entity attack
-	bool m_digging_vertical = false;
-	// Keep the cooldown pose neutral after a vertical attack
-	bool m_vertical_attack = false;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;
