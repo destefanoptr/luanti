@@ -268,6 +268,9 @@ private:
 	// Ignore the zoom restrictions set by the game or mods
 	bool m_cache_zoom_unrestricted;
 
+	// Apply server-sent FOV effects (sprinting, speed potions, ...)
+	bool m_cache_fov_effects;
+
 	// Last known light color of the player
 	video::SColor m_player_light_color;
 };

@@ -574,6 +574,11 @@ damage_tilt_enabled (Damage tilt) bool true
 #    Field of view in degrees.
 fov (Field of view) int 72 45 160
 
+#    Apply field of view effects sent by the game or server, such as the wider
+#    view when sprinting or under a speed effect. This is done on the client,
+#    so it also works on servers.
+fov_effects_enabled (FOV effects) bool true
+
 #    Alters the light curve by applying 'gamma correction' to it.
 #    Higher values make middle and lower light levels brighter.
 #    Value '1.0' leaves the light curve unaltered.

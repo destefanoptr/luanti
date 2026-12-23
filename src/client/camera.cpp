@@ -37,7 +37,7 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 
 static const char *setting_names[] = {
 	"view_bobbing_amount", "wielditem_bobbing", "fov", "arm_inertia",
-	"show_nametag_backgrounds", "zoom_unrestricted",
+	"show_nametag_backgrounds", "zoom_unrestricted", "fov_effects_enabled",
 };
 
 // Zoom FOV (in degrees) used when the game or a mod disabled zoom but the
@@ -76,7 +76,12 @@ Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *re
 
 void Camera::settingChangedCallback(const std::string &name, void *data)
 {
-	static_cast<Camera *>(data)->readSettings();
+	Camera *camera = static_cast<Camera *>(data);
+	camera->readSettings();
+	// Re-apply or ignore the current server-sent FOV immediately.
+	if (name == "fov_effects_enabled" &&
+			camera->m_client->getEnv().getLocalPlayer())
+		camera->notifyFovChange();
 }
 
 void Camera::readSettings()
@@ -94,6 +99,7 @@ void Camera::readSettings()
 	m_arm_inertia               = g_settings->getBool("arm_inertia");
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
 	m_cache_zoom_unrestricted   = g_settings->getBool("zoom_unrestricted");
+	m_cache_fov_effects         = g_settings->getBool("fov_effects_enabled");
 }
 
 Camera::~Camera()
@@ -113,6 +119,12 @@ void Camera::notifyFovChange()
 	assert(player);
 
 	PlayerFovSpec spec = player->getFov();
+	if (!m_cache_fov_effects) {
+		// Ignore FOV effects sent by the game or server and keep the
+		// player's own FOV setting.
+		spec.fov = 0.0f;
+		spec.transition_time = 0.0f;
+	}
 
 	// Remember old FOV in case a transition is wanted
 	f32 m_old_fov_degrees = m_fov_transition_active
