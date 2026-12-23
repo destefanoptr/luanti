@@ -136,7 +136,8 @@ local function load()
 			"view_bobbing_amount",
 			"wielditem_bobbing",
 			{ heading = fgettext_ne("Damage") },
-			"hurt_flash_enabled"
+			"hurt_flash_enabled",
+			"damage_tilt_enabled"
 		},
 	})
 

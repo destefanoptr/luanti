@@ -2734,9 +2734,11 @@ void Game::handleClientEvent_PlayerDamage(ClientEvent *event, CameraOrientation 
 			runData.damage_flash = MYMIN(runData.damage_flash, 127.0f);
 		}
 
-		player->hurt_tilt_timer = 1.5f;
-		player->hurt_tilt_strength =
-			rangelim(damage_ratio * 5.0f, 1.0f, 4.0f);
+		if (g_settings->getBool("damage_tilt_enabled")) {
+			player->hurt_tilt_timer = 1.5f;
+			player->hurt_tilt_strength =
+				rangelim(damage_ratio * 5.0f, 1.0f, 4.0f);
+		}
 	}
 
 	// Play damage sound
@@ -4169,7 +4171,10 @@ void Game::updateFrame(ProfilerGraph *graph, RunStats *stats, f32 dtime,
 	/*
 		Damage camera tilt
 	*/
-	if (player->hurt_tilt_timer > 0.0f) {
+	if (!g_settings->getBool("damage_tilt_enabled")) {
+		player->hurt_tilt_timer = 0.0f;
+		player->hurt_tilt_strength = 0.0f;
+	} else if (player->hurt_tilt_timer > 0.0f) {
 		player->hurt_tilt_timer -= dtime * 6.0f;
 
 		if (player->hurt_tilt_timer < 0.0f)

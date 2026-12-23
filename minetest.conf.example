@@ -701,6 +701,10 @@
 #    type: bool
 # hurt_flash_enabled = true
 
+#    Camera tilt when taking damage.
+#    type: bool
+# damage_tilt_enabled = true
+
 ### Camera
 
 #    Field of view in degrees.

@@ -343,6 +343,7 @@ void set_default_settings()
 	settings->setDefault("show_cobweb_borders", "true");
 	settings->setDefault("arm_inertia", "true");
 	settings->setDefault("hurt_flash_enabled", "true");
+	settings->setDefault("damage_tilt_enabled", "true");
 	settings->setDefault("show_nametag_backgrounds", "true");
 	// Allow zooming with the zoom key even if the game or a mod disabled it
 	settings->setDefault("zoom_unrestricted", "false");

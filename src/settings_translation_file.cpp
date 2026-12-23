@@ -197,6 +197,8 @@ fake_function() {
 	gettext("Damage");
 	gettext("Damage flash");
 	gettext("Flashing of the screen when taking damage.");
+	gettext("Damage tilt");
+	gettext("Camera tilt when taking damage.");
 	gettext("Camera");
 	gettext("Field of view");
 	gettext("Field of view in degrees.");
