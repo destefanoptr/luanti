@@ -1290,6 +1290,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 				// somehow louder.
 				spec.gain *= 0.6f;
 				// The footstep-sound doesn't travel with the object. => vel=0
+				m_client->addSoundCaption(spec.name, foot_pos, true);
 				m_client->sound()->playSoundAt(0, spec, foot_pos, v3f(0.0f));
 			}
 		}

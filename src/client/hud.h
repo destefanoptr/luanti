@@ -130,6 +130,9 @@ public:
 	// Draws the client-side totem counter (totems carried + totem pops).
 	void drawTotemCounter();
 
+	// Draws the closed captions: recent sound names with direction arrows.
+	void drawSoundCaptions();
+
 private:
 	bool calculateScreenPos(const v3s16 &camera_offset, const v3f &world_pos_bs,
 			v2s32 *pos);

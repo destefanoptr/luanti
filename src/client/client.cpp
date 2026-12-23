@@ -2076,6 +2076,37 @@ ISoundManager* Client::getSoundManager()
 {
 	return m_sound;
 }
+
+void Client::addSoundCaption(const std::string &name, const v3f &pos, bool positional)
+{
+	if (!g_settings->getBool("closed_captions"))
+		return;
+	if (name.empty())
+		return;
+
+	const u64 now = porting::getTimeMs();
+	const u64 lifetime = 3000;
+	m_sound_captions.erase(std::remove_if(m_sound_captions.begin(),
+			m_sound_captions.end(),
+			[now, lifetime] (const SoundCaption &c) {
+				return now > c.time_ms + lifetime;
+			}), m_sound_captions.end());
+
+	// Merge repeated sounds that happen close together.
+	for (auto &c : m_sound_captions) {
+		if (c.name == name && now <= c.time_ms + 500 &&
+				(!positional || (c.pos - pos).getLength() < 2.0f)) {
+			c.pos = pos;
+			c.positional = positional;
+			c.time_ms = now;
+			return;
+		}
+	}
+
+	if (m_sound_captions.size() >= 32)
+		m_sound_captions.erase(m_sound_captions.begin());
+	m_sound_captions.push_back(SoundCaption{name, pos, positional, now});
+}
 MtEventManager* Client::getEventManager()
 {
 	return m_event;

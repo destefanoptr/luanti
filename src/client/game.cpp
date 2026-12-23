@@ -3179,6 +3179,7 @@ void Game::updateSound(f32 dtime)
 	// Update sound maker
 	ClientMap &map = client->getEnv().getClientMap();
 	MapNode n = map.getNode(player->getFootstepNodePos());
+	soundmaker->setClient(client);
 	soundmaker->update(dtime, player->makes_footstep_sound,
 			nodedef_manager->get(n).sound_footstep);
 }

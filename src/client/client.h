@@ -364,6 +364,20 @@ public:
 	Camera* getCamera () { return m_camera; }
 	scene::ISceneManager *getSceneManager();
 
+	// Closed captions: stores recently played sounds for the HUD.
+	struct SoundCaption
+	{
+		std::string name;
+		v3f pos;
+		bool positional = false;
+		u64 time_ms = 0;
+	};
+	void addSoundCaption(const std::string &name, const v3f &pos, bool positional);
+	const std::vector<SoundCaption> &getSoundCaptions() const
+	{
+		return m_sound_captions;
+	}
+
 	// IGameDef interface
 	bool isClient() override { return true; }
 	const IItemDefManager* getItemDefManager() const override;
@@ -593,6 +607,9 @@ private:
 
 	// An interval for generally sending object positions and stuff
 	float m_recommended_send_interval = 0.1f;
+
+	// Recent sounds shown by the closed captions HUD
+	std::vector<SoundCaption> m_sound_captions;
 
 	// Sounds
 	float m_removed_sounds_check_timer = 0.0f;

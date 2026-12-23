@@ -64,6 +64,9 @@ void DrawHUD::run(PipelineContext &context)
 	if (context.show_hud)
 		context.hud->drawClientWaypoints(context.client->getCamera()->getOffset());
 
+	if (context.show_hud)
+		context.hud->drawSoundCaptions();
+
 	if (context.show_hud) {
 		context.client->getCamera()->drawNametags();
 	}

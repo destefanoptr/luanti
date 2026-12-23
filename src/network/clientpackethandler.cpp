@@ -850,6 +850,9 @@ void Client::handleCommand_PlaySound(NetworkPacket* pkt)
 			cao->onShieldDisabled();
 	}
 
+	// Closed captions: remember this sound with its position.
+	addSoundCaption(spec.name, pos, type != SoundLocation::Local);
+
 	// Generate a new id
 	sound_handle_t client_id = (ephemeral && object_id == 0) ? 0 : m_sound->allocateId(2);
 

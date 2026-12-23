@@ -514,6 +514,14 @@ struct HardcodedPauseFormspecHandler : public TextDest
 			return;
 		}
 
+		// Same for the closed captions with direction arrows.
+		auto captions_it = fields.find("closed_captions");
+		if (captions_it != fields.end()) {
+			g_settings->setBool("closed_captions",
+					captions_it->second == "true");
+			return;
+		}
+
 		if (fields.find("btn_settings") != fields.end()) {
 			g_gamecallback->openSettings();
 			return;
@@ -1027,7 +1035,7 @@ void GameFormSpec::showPauseMenu(bool preserve_focus)
 			<< "," << account_h << ";btn_spotify_setup;"
 			<< strgettext("Spotify account") << "]";
 	}
-	os << "textarea[0.375,0.8;4.625,2.7;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
+	os << "textarea[0.375,0.8;4.625,2.45;;" << PROJECT_NAME_C " " VERSION_STRING "\n"
 		<< "\n" <<  strgettext("Game info:") << "\n";
 
 	const std::string &address = m_client->getAddressName();
@@ -1067,63 +1075,69 @@ void GameFormSpec::showPauseMenu(bool preserve_focus)
 	os << ";]";
 
 	// TRANSLATORS: Pause menu checkbox, adds a light motion blur to the image.
-	os << "checkbox[0.375,3.55;motion_blur;"
+	os << "checkbox[0.375,3.30;motion_blur;"
 		<< strgettext("Motion blur") << ";"
 		<< (g_settings->getBool("motion_blur") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, draws everything at full brightness
 	// like a fullbright mod, so caves and the night are not dark.
-	os << "checkbox[0.375,3.90;fullbright;"
+	os << "checkbox[0.375,3.64;fullbright;"
 		<< strgettext("Fullbright") << ";"
 		<< (g_settings->getBool("fullbright") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, allows using the zoom key even if the
 	// game or a mod disabled zoom. Zoom is only active while the key is held.
-	os << "checkbox[0.375,4.25;zoom_unrestricted;"
+	os << "checkbox[0.375,3.98;zoom_unrestricted;"
 		<< strgettext("Unrestricted zoom (hold Z)") << ";"
 		<< (g_settings->getBool("zoom_unrestricted") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, enables or disables the field of view
 	// effects sent by the game or server (sprinting, speed potions, ...).
-	os << "checkbox[0.375,4.60;fov_effects_enabled;"
+	os << "checkbox[0.375,4.32;fov_effects_enabled;"
 		<< strgettext("FOV effects") << ";"
 		<< (g_settings->getBool("fov_effects_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the shield status tags
 	// that are drawn next to the names of the other players.
-	os << "checkbox[0.375,4.95;shield_status_enabled;"
+	os << "checkbox[0.375,4.66;shield_status_enabled;"
 		<< strgettext("Shield statuses") << ";"
 		<< (g_settings->getBool("shield_status_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the yellow squares that
 	// display the hidden hunger saturation behind the hunger bar.
-	os << "checkbox[0.375,5.30;saturation_hud_enabled;"
+	os << "checkbox[0.375,5.00;saturation_hud_enabled;"
 		<< strgettext("Show saturation") << ";"
 		<< (g_settings->getBool("saturation_hud_enabled") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the hitboxes of the
 	// entities in view (white, or red when the crosshair points at the entity
 	// and it is in reach).
-	os << "checkbox[0.375,5.65;show_entity_hitboxes;"
+	os << "checkbox[0.375,5.34;show_entity_hitboxes;"
 		<< strgettext("Show entity hitboxes") << ";"
 		<< (g_settings->getBool("show_entity_hitboxes") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, hides the hitboxes that cannot turn red.
-	os << "checkbox[0.375,6.00;show_entity_hitboxes_only_target;"
+	os << "checkbox[0.375,5.68;show_entity_hitboxes_only_target;"
 		<< strgettext("Only hitboxes that change color") << ";"
 		<< (g_settings->getBool("show_entity_hitboxes_only_target") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, shows or hides the block-like borders
 	// drawn around the cobwebs.
-	os << "checkbox[0.375,6.35;show_cobweb_borders;"
+	os << "checkbox[0.375,6.02;show_cobweb_borders;"
 		<< strgettext("Show cobweb borders") << ";"
 		<< (g_settings->getBool("show_cobweb_borders") ? "true" : "false") << "]";
 
 	// TRANSLATORS: Pause menu checkbox, enables or disables the camera tilt
 	// when the player takes damage.
-	os << "checkbox[0.375,6.70;damage_tilt_enabled;"
+	os << "checkbox[0.375,6.36;damage_tilt_enabled;"
 		<< strgettext("Damage tilt") << ";"
 		<< (g_settings->getBool("damage_tilt_enabled") ? "true" : "false") << "]";
+
+	// TRANSLATORS: Pause menu checkbox, shows sound captions with arrows
+	// that point to where the sound comes from.
+	os << "checkbox[0.375,6.70;closed_captions;"
+		<< strgettext("Closed captions") << ";"
+		<< (g_settings->getBool("closed_captions") ? "true" : "false") << "]";
 
 	/* Create menu */
 	/* Note: FormspecFormSource and LocalFormspecHandler  *

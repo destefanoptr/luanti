@@ -332,6 +332,8 @@ void set_default_settings()
 	// Loading bar under the crosshair that shows the attack cooldown until
 	// the next hit has maximum power (client-side)
 	settings->setDefault("attack_cooldown_bar_enabled", "true");
+	// Closed captions: readable sound descriptions with direction arrows
+	settings->setDefault("closed_captions", "false");
 	settings->setDefault("gui_scaling", "1.0");
 	settings->setDefault("gui_scaling_filter", "false");
 	settings->setDefault("smooth_scrolling", "true");

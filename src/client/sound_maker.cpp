@@ -4,16 +4,25 @@
 
 #include "sound_maker.h"
 
+#include "client.h"
 #include "mtevent.h"
 #include "nodedef.h"
 #include "sound.h"
+
+static void addLocalSoundCaption(Client *client, const std::string &name)
+{
+	if (client)
+		client->addSoundCaption(name, v3f(), false);
+}
 
 void SoundMaker::playPlayerStep()
 {
 	if (m_player_step_timer <= 0.0f && m_player_step_sound.exists()) {
 		m_player_step_timer = 0.03f;
-		if (makes_footstep_sound)
+		if (makes_footstep_sound) {
+			addLocalSoundCaption(m_client, m_player_step_sound.name);
 			m_sound->playSound(0, m_player_step_sound);
+		}
 	}
 }
 
@@ -21,6 +30,7 @@ void SoundMaker::playPlayerJump()
 {
 	if (m_player_jump_timer <= 0.0f) {
 		m_player_jump_timer = 0.2f;
+		addLocalSoundCaption(m_client, "player_jump");
 		m_sound->playSound(0, SoundSpec("player_jump", 0.5f));
 	}
 }
@@ -46,6 +56,8 @@ void SoundMaker::playerJump(MtEvent *e, void *data)
 void SoundMaker::cameraPunchLeft(MtEvent *e, void *data)
 {
 	SoundMaker *sm = static_cast<SoundMaker*>(data);
+	addLocalSoundCaption(sm->m_client, sm->m_player_leftpunch_sound.name);
+	addLocalSoundCaption(sm->m_client, sm->m_player_leftpunch_sound2.name);
 	sm->m_sound->playSound(0, sm->m_player_leftpunch_sound);
 	sm->m_sound->playSound(0, sm->m_player_leftpunch_sound2);
 }
@@ -53,6 +65,7 @@ void SoundMaker::cameraPunchLeft(MtEvent *e, void *data)
 void SoundMaker::cameraPunchRight(MtEvent *e, void *data)
 {
 	SoundMaker *sm = static_cast<SoundMaker*>(data);
+	addLocalSoundCaption(sm->m_client, sm->m_player_rightpunch_sound.name);
 	sm->m_sound->playSound(0, sm->m_player_rightpunch_sound);
 }
 
@@ -60,18 +73,22 @@ void SoundMaker::nodeDug(MtEvent *e, void *data)
 {
 	SoundMaker *sm = static_cast<SoundMaker*>(data);
 	NodeDugEvent *nde = static_cast<NodeDugEvent*>(e);
-	sm->m_sound->playSound(0, sm->m_ndef->get(nde->n).sound_dug);
+	const SoundSpec &spec = sm->m_ndef->get(nde->n).sound_dug;
+	addLocalSoundCaption(sm->m_client, spec.name);
+	sm->m_sound->playSound(0, spec);
 }
 
 void SoundMaker::playerDamage(MtEvent *e, void *data)
 {
 	SoundMaker *sm = static_cast<SoundMaker*>(data);
+	addLocalSoundCaption(sm->m_client, "player_damage");
 	sm->m_sound->playSound(0, SoundSpec("player_damage", 0.5f));
 }
 
 void SoundMaker::playerFallingDamage(MtEvent *e, void *data)
 {
 	SoundMaker *sm = static_cast<SoundMaker*>(data);
+	addLocalSoundCaption(sm->m_client, "player_falling_damage");
 	sm->m_sound->playSound(0, SoundSpec("player_falling_damage", 0.5f));
 }
 

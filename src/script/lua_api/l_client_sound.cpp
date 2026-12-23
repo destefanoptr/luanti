@@ -17,7 +17,8 @@
 // sound_play(spec, parameters)
 int ModApiClientSound::l_sound_play(lua_State *L)
 {
-	ISoundManager *sound_manager = getClient(L)->getSoundManager();
+	Client *client = getClient(L);
+	ISoundManager *sound_manager = client->getSoundManager();
 
 	SoundSpec spec;
 	read_simplesoundspec(L, 1, spec);
@@ -40,6 +41,8 @@ int ModApiClientSound::l_sound_play(lua_State *L)
 	}
 
 	spec.gain *= gain;
+
+	client->addSoundCaption(spec.name, position, type != SoundLocation::Local);
 
 	sound_handle_t handle = sound_manager->allocateId(2);
 

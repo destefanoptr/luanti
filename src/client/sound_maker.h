@@ -8,6 +8,7 @@
 
 class ISoundManager;
 class NodeDefManager;
+class Client;
 class MtEventManager;
 class MtEvent;
 
@@ -35,6 +36,7 @@ class SoundMaker
 {
 	ISoundManager *m_sound;
 	const NodeDefManager *m_ndef;
+	Client *m_client = nullptr;
 
 	float m_player_step_timer = 0.0f;
 	float m_player_jump_timer = 0.0f;
@@ -53,6 +55,9 @@ public:
 	// NOTE if the SoundMaker got registered as a receiver,
 	// it must not be destructed before the event manager.
 	void registerReceiver(MtEventManager *mgr);
+
+	// Closed captions: the client that receives the caption events.
+	void setClient(Client *client) { m_client = client; }
 
 	void update(f32 dtime, bool makes_footstep_sound, const SoundSpec &sound_footstep);
 

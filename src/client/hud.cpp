@@ -30,6 +30,10 @@
 #include "gui/drawItemStack.h"
 #include "client/totem_counter.h"
 #include "client/client_waypoints.h"
+#include "gettext.h"
+#include "porting.h"
+#include "util/string.h"
+#include <algorithm>
 #include <ICameraSceneNode.h>
 #include <IMesh.h>
 
@@ -1300,6 +1304,288 @@ void Hud::drawTotemCounter()
 			video::SColor(200, 0, 0, 0));
 	hud_font->draw(pops_text.c_str(), pops_rect,
 			video::SColor(255, 255, 215, 70));
+}
+
+// Closed captions: readable names for the sounds played by Mineclonia.
+struct SoundCaptionRule
+{
+	const char *key;
+	const char *text;
+};
+
+static const SoundCaptionRule SOUND_CAPTION_RULES[] = {
+	{"totem", "Totem used"},
+	{"level_up", "Level up"},
+	{"orb", "Experience orb"},
+	{"explosion", "Explosion"},
+	{"firework", "Firework"},
+	{"mob_hurt", "Mob hurts"},
+	{"_hurt", "Hurt"},
+	{"_die", "Mob dies"},
+	{"death", "Death"},
+	{"attack", "Attack"},
+	{"punch", "Punch"},
+	{"dig_", "Block broken"},
+	{"dug_", "Block broken"},
+	{"break", "Break"},
+	{"_place", "Block placed"},
+	{"place", "Block placed"},
+	{"footstep", "Footsteps"},
+	{"_step", "Footsteps"},
+	{"glass", "Glass"},
+	{"bow", "Arrow shot"},
+	{"arrow", "Arrow shot"},
+	{"eat", "Eating"},
+	{"munch", "Eating"},
+	{"drink", "Drinking"},
+	{"gulp", "Drinking"},
+	{"burp", "Burp"},
+	{"click", "Click"},
+	{"button", "Click"},
+	{"door", "Door"},
+	{"gate", "Door"},
+	{"trapdoor", "Door"},
+	{"chest", "Chest"},
+	{"fuse", "Fuse"},
+	{"fizz", "Fizz"},
+	{"splash", "Splash"},
+	{"swim", "Swim"},
+	{"water", "Water"},
+	{"lava", "Lava"},
+	{"burn", "Burn"},
+	{"fire", "Fire"},
+	{"bell", "Bell"},
+	{"anvil", "Anvil"},
+	{"bottle", "Bottle"},
+	{"potion", "Potion"},
+	{"portal", "Portal"},
+	{"teleport", "Teleport"},
+	{"villager", "Villager"},
+	{"creeper", "Creeper"},
+	{"zombie", "Zombie"},
+	{"skeleton", "Skeleton"},
+	{"spider", "Spider"},
+	{"enderman", "Enderman"},
+	{"ghast", "Ghast"},
+	{"blaze", "Blaze"},
+	{"slime", "Slime"},
+	{"witch", "Witch"},
+	{"cow", "Cow"},
+	{"pig", "Pig"},
+	{"sheep", "Sheep"},
+	{"chicken", "Chicken"},
+	{"cat", "Cat"},
+	{"wolf", "Wolf"},
+	{"bat", "Bat"},
+	{"squid", "Squid"},
+	{"horse", "Horse"},
+	{"rabbit", "Rabbit"},
+	{"ambient", "Ambience"},
+	{"cave", "Cave"},
+	{"wind", "Wind"},
+	{"mob", "Mob sounds"},
+	{"say", "Mob sounds"},
+};
+
+static std::string soundCaptionText(const std::string &name)
+{
+	const std::string lower = lowercase(name);
+	for (const auto &rule : SOUND_CAPTION_RULES) {
+		if (lower.find(rule.key) != std::string::npos)
+			return strgettext(rule.text);
+	}
+
+	// Fallback: make the raw sound name readable.
+	std::string text = lower;
+	static const char *const prefixes[] = {
+		"mcl_mobs_", "mcl_sounds_", "mcl_player_", "mcl_totems_",
+		"mcl_core_", "mcl_", "default_", "random_", "player_"
+	};
+	for (const char *prefix : prefixes) {
+		const size_t len = strlen(prefix);
+		if (text.compare(0, len, prefix) == 0) {
+			text.erase(0, len);
+			break;
+		}
+	}
+	for (char &c : text) {
+		if (c == '_' || c == '-')
+			c = ' ';
+	}
+	if (!text.empty())
+		text[0] = (char)std::toupper((unsigned char)text[0]);
+	return text;
+}
+
+static void drawCaptionArrow(video::IVideoDriver *driver, const v2f &center,
+		const v2f &dir, f32 size, const video::SColor &color)
+{
+	auto to_s32 = [] (const v2f &v) {
+		return v2s32(core::round32(v.X), core::round32(v.Y));
+	};
+	const f32 half = size * 0.5f;
+	const v2f perp(-dir.Y, dir.X);
+	const v2f head = center + dir * half;
+	const v2f tail = center - dir * half;
+	const v2f wing1 = head - dir * (size * 0.55f) + perp * (size * 0.45f);
+	const v2f wing2 = head - dir * (size * 0.55f) - perp * (size * 0.45f);
+	driver->draw2DLine(to_s32(tail), to_s32(head), color);
+	driver->draw2DLine(to_s32(head), to_s32(wing1), color);
+	driver->draw2DLine(to_s32(head), to_s32(wing2), color);
+}
+
+void Hud::drawSoundCaptions()
+{
+	if (!client || !player || !driver)
+		return;
+	if (!g_settings->getBool("closed_captions"))
+		return;
+
+	const u64 now = porting::getTimeMs();
+	const u64 lifetime = 3000;
+	const u64 fade_time = 500;
+
+	// Merge captions with the same text, keeping the newest one.
+	struct Entry
+	{
+		std::string text;
+		v3f pos;
+		bool positional;
+		u64 time_ms;
+	};
+	std::vector<Entry> entries;
+	for (const auto &c : client->getSoundCaptions()) {
+		if (now > c.time_ms + lifetime)
+			continue;
+		const std::string text = soundCaptionText(c.name);
+		if (text.empty())
+			continue;
+		bool merged = false;
+		for (auto &e : entries) {
+			if (e.text == text) {
+				if (c.time_ms >= e.time_ms) {
+					e.pos = c.pos;
+					e.positional = c.positional;
+					e.time_ms = c.time_ms;
+				}
+				merged = true;
+				break;
+			}
+		}
+		if (!merged)
+			entries.push_back({text, c.pos, c.positional, c.time_ms});
+	}
+	if (entries.empty())
+		return;
+
+	std::sort(entries.begin(), entries.end(),
+			[] (const Entry &a, const Entry &b) {
+				return a.time_ms < b.time_ms;
+			});
+	const size_t max_lines = 6;
+	if (entries.size() > max_lines)
+		entries.erase(entries.begin(), entries.end() - max_lines);
+
+	const Camera *camera = client->getCamera();
+	v3f forward = camera ? camera->getDirection() : v3f(0, 0, 1);
+	forward.Y = 0.0f;
+	if (forward.getLength() < 0.001f)
+		forward = v3f(0, 0, 1);
+	forward.normalize();
+	// Screen right for the current view.
+	const v3f right = v3f(0, 1, 0).crossProduct(forward);
+	const v3f cam_pos = camera ? camera->getPosition() / BS
+			: player->getPosition() / BS;
+	constexpr f32 max_distance = 16.0f;
+
+	const u32 font_size = std::max<u32>(12,
+			(u32)std::round(g_fontengine->getDefaultFontSize() * m_hud_scaling));
+	gui::IGUIFont *font = g_fontengine->getFont(font_size);
+	if (!font)
+		return;
+
+	const f32 scale = std::max<f32>(1.0f, m_scale_factor);
+	const s32 arrow_size = core::round32(9.0f * scale);
+	const s32 pad_x = core::round32(5.0f * scale);
+	const s32 pad_y = core::round32(2.0f * scale);
+	const s32 arrow_gap = core::round32(4.0f * scale);
+	const s32 line_gap = core::round32(2.0f * scale);
+	const s32 text_h = font->getDimension(L"A").Height;
+	const s32 line_h = text_h + pad_y * 2;
+	// Anchor the captions at the bottom right corner of the screen.
+	const s32 margin = std::max<s32>(4, core::round32(8.0f * scale));
+	const s32 bottom = (s32)m_screensize.Y - margin;
+	const s32 right_edge = (s32)m_screensize.X - margin;
+
+	s32 row = 0;
+	for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
+		const Entry &e = *it;
+		const u64 age = now > e.time_ms ? now - e.time_ms : 0;
+		if (age >= lifetime)
+			continue;
+		f32 fade = 1.0f;
+		if (age + fade_time > lifetime)
+			fade = (f32)(lifetime - age) / (f32)fade_time;
+		const u8 alpha = (u8)std::max(0, std::min(255, (s32)std::round(fade * 255.0f)));
+		if (alpha == 0)
+			continue;
+
+		const std::wstring wtext = utf8_to_wide(e.text);
+		const core::dimension2d<u32> text_size = font->getDimension(wtext.c_str());
+
+		// Direction of the sound relative to the view: only left or right.
+		bool has_arrow = false;
+		bool arrow_left = false;
+		if (e.positional && camera) {
+			const v3f d = e.pos - cam_pos;
+			const f32 distance = d.getLength();
+			if (distance > max_distance)
+				continue;
+			const v3f flat(d.X, 0.0f, d.Z);
+			const f32 flat_len = flat.getLength();
+			if (flat_len > 0.05f) {
+				const f32 side = flat.dotProduct(right);
+				// No arrow for sounds straight ahead or behind.
+				if (std::fabs(side) > flat_len * 0.05f) {
+					has_arrow = true;
+					arrow_left = side < 0.0f;
+				}
+			}
+		}
+		const s32 content_w = (s32)text_size.Width + pad_x * 2
+				+ (has_arrow ? arrow_size + arrow_gap : 0);
+		const s32 x1 = right_edge;
+		const s32 x0 = x1 - content_w;
+		const s32 y0 = bottom - (row + 1) * line_h - row * line_gap;
+		const s32 y1 = y0 + line_h;
+		row++;
+
+		driver->draw2DRectangle(video::SColor((u8)(alpha * 150 / 255), 0, 0, 0),
+				core::rect<s32>(x0, y0, x1, y1));
+
+		s32 text_x = x0 + pad_x;
+		if (arrow_left)
+			text_x += arrow_size + arrow_gap;
+		const s32 text_y = y0 + pad_y;
+
+		font->draw(wtext.c_str(), core::rect<s32>(text_x + 1, text_y + 1,
+				text_x + 1 + (s32)text_size.Width,
+				text_y + 1 + (s32)text_size.Height),
+				video::SColor((u8)(alpha * 2 / 3), 0, 0, 0));
+		font->draw(wtext.c_str(), core::rect<s32>(text_x, text_y,
+				text_x + (s32)text_size.Width,
+				text_y + (s32)text_size.Height),
+				video::SColor(alpha, 255, 255, 255));
+
+		if (has_arrow) {
+			const s32 ax = arrow_left ? x0 + pad_x + arrow_size / 2
+					: x1 - pad_x - arrow_size / 2;
+			const s32 ay = y0 + line_h / 2;
+			drawCaptionArrow(driver, v2f((f32)ax, (f32)ay),
+					v2f(arrow_left ? -1.0f : 1.0f, 0.0f),
+					(f32)arrow_size, video::SColor(alpha, 255, 255, 255));
+		}
+	}
 }
 
 void Hud::drawHotbar(const v2s32 &pos, const v2f &offset, u16 dir, const v2f &align)
