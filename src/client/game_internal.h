@@ -189,6 +189,7 @@ protected:
 	void toggleFullViewRange();
 	void checkZoomEnabled();
 
+	void updateFreelook(CameraOrientation *cam_target, CameraOrientation *cam_view);
 	void updateCameraDirection(CameraOrientation *cam, float dtime);
 	void updateCameraOrientation(CameraOrientation *cam, float dtime);
 	bool getTogglableKeyState(GameKeyType key, bool toggling_enabled, bool prev_key_state);
@@ -438,6 +439,7 @@ private:
 	bool m_is_paused = false;
 
 	bool m_touch_simulate_aux1 = false;
+	bool m_freelook_active = false;
 	bool isTouchShootlineUsed() const;
 #ifdef __ANDROID__
 	bool m_android_chat_open = false;

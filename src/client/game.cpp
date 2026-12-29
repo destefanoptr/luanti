@@ -650,6 +650,7 @@ void Game::run()
 		updateCameraOffset();
 
 		processUserInput(dtime);
+		updateFreelook(&cam_view_target, &cam_view);
 		// Update camera before player movement to avoid camera lag of one frame
 		updateCameraDirection(&cam_view_target, dtime);
 		if (m_cache_cam_smoothing <= 0.0f) {
@@ -2082,6 +2083,31 @@ void Game::checkZoomEnabled()
 		m_game_ui->showTranslatedStatusText("Zoom currently disabled by game or mod");
 }
 
+void Game::updateFreelook(CameraOrientation *cam_target, CameraOrientation *cam_view)
+{
+	LocalPlayer *player = client->getEnv().getLocalPlayer();
+	if (!player)
+		return;
+
+	const bool key_down = input->isKeyDown(KeyType::FREELOOK);
+	if (key_down && !m_freelook_active) {
+		m_freelook_active = true;
+		cam_target->camera_yaw = player->getYaw();
+		cam_target->camera_pitch = player->getPitch();
+		*cam_view = *cam_target;
+		camera->setFreelook(true);
+		camera->setFreelookOrientation(cam_target->camera_yaw, cam_target->camera_pitch);
+		updateCameraMode();
+	} else if (!key_down && m_freelook_active) {
+		m_freelook_active = false;
+		camera->setFreelook(false);
+		cam_target->camera_yaw = player->getYaw();
+		cam_target->camera_pitch = player->getPitch();
+		*cam_view = *cam_target;
+		updateCameraMode();
+	}
+}
+
 void Game::updateCameraDirection(CameraOrientation *cam, float dtime)
 {
 	auto *cur_control = device->getCursorControl();
@@ -2214,6 +2240,16 @@ void Game::updatePlayerControl(const CameraOrientation &cam)
 		forward_value = 1.0f;
 	}
 
+	f32 control_pitch = cam.camera_pitch;
+	f32 control_yaw = cam.camera_yaw;
+	if (m_freelook_active) {
+		// The camera rotates around the player, but the player keeps its own
+		// orientation; it can still be moved with WASD.
+		camera->setFreelookOrientation(cam.camera_yaw, cam.camera_pitch);
+		control_pitch = player->getPitch();
+		control_yaw = player->getYaw();
+	}
+
 	PlayerControl control(
 		forward_value,
 		getAxisValue(KeyType::BACKWARD),
@@ -2225,8 +2261,8 @@ void Game::updatePlayerControl(const CameraOrientation &cam)
 		isKeyDown(KeyType::ZOOM),
 		isKeyDown(KeyType::DIG),
 		isKeyDown(KeyType::PLACE),
-		cam.camera_pitch,
-		cam.camera_yaw
+		control_pitch,
+		control_yaw
 	);
 	control.setMovementFromKeys();
 

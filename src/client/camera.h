@@ -170,11 +170,27 @@ public:
 		m_camera_mode = mode;
 	}
 
-	//read the current camera mode
-	inline CameraMode getCameraMode() const
+	// Enable or disable freelook. While active the camera is in third-person
+	// mode and uses its own yaw/pitch instead of the player's orientation.
+	inline void setFreelook(bool enabled)
 	{
-		return m_camera_mode;
+		m_freelook = enabled;
 	}
+
+	// Set the camera orientation used while freelook is active.
+	inline void setFreelookOrientation(f32 yaw, f32 pitch)
+	{
+		m_freelook_yaw = yaw;
+		m_freelook_pitch = pitch;
+	}
+
+	inline bool isFreelook() const
+	{
+		return m_freelook;
+	}
+
+	//read the current camera mode
+	CameraMode getCameraMode() const;
 
 	Nametag *addNametag(const Nametag &params);
 
@@ -256,6 +272,9 @@ private:
 	ItemStack m_wield_item_next;
 
 	CameraMode m_camera_mode;
+	bool m_freelook = false;
+	f32 m_freelook_yaw = 0.0f;
+	f32 m_freelook_pitch = 0.0f;
 
 	f32 m_cache_view_bobbing_amount;
 	// Bobbing of the hand and the wielded item in first person view

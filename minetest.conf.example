@@ -321,6 +321,11 @@
 #    type: key
 # keymap_camera_mode = SYSTEM_SCANCODE_6
 
+#    Key to hold for freelook: the camera orbits the player while the
+#    player keeps its orientation and can only be moved with WASD.
+#    type: key
+# keymap_freelook = SYSTEM_SCANCODE_27
+
 #    Increase view range
 #    See https://docs.luanti.org/for-players/controls/
 #    type: key

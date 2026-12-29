@@ -282,6 +282,10 @@ block_speed_shortcut (Switch block repetition interval) key
 
 keymap_camera_mode (Toggle camera mode) key SYSTEM_SCANCODE_6
 
+#    Key to hold for freelook: the camera orbits the player while the
+#    player keeps its orientation and can only be moved with WASD.
+keymap_freelook (Freelook) key SYSTEM_SCANCODE_27
+
 keymap_increase_viewing_range_min (Increase view range) key SYSTEM_SCANCODE_46
 
 keymap_decrease_viewing_range_min (Decrease view range) key SYSTEM_SCANCODE_45

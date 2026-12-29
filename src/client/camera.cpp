@@ -336,8 +336,9 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	v3f old_player_position = m_playernode->getPosition();
 	v3f player_position = player->getPosition();
 
-	f32 yaw = player->getYaw();
-	f32 pitch = player->getPitch();
+	f32 yaw = m_freelook ? m_freelook_yaw : player->getYaw();
+	f32 pitch = m_freelook ? m_freelook_pitch : player->getPitch();
+	const CameraMode cam_mode = getCameraMode();
 
 	if (player->getParent()) {
 		AttachmentData attachment;
@@ -376,7 +377,7 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	// Calculate and translate the head SceneNode offsets
 	{
 		v3f eye_offset = player->getEyeOffset();
-		switch(m_camera_mode) {
+		switch(cam_mode) {
 		case CAMERA_MODE_ANY:
 		case CameraMode_END:
 			assert(false);
@@ -409,7 +410,7 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	v3f rel_cam_up = v3f(0,1,0);
 
 	if (m_cache_view_bobbing_amount != 0.0f && m_view_bobbing_anim != 0.0f &&
-		m_camera_mode < CAMERA_MODE_THIRD) {
+		cam_mode < CAMERA_MODE_THIRD) {
 		f32 bobfrac = my_modf(m_view_bobbing_anim * 2);
 		f32 bobdir = (m_view_bobbing_anim < 0.5) ? 1.0 : -1.0;
 
@@ -435,11 +436,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 			.rotateAndScaleVect(rel_cam_up);
 
 	// Reposition the camera for third person view
-	if (m_camera_mode > CAMERA_MODE_FIRST)
+	if (cam_mode > CAMERA_MODE_FIRST)
 	{
 		v3f my_cp = m_camera_position;
 
-		if (m_camera_mode == CAMERA_MODE_THIRD_FRONT)
+		if (cam_mode == CAMERA_MODE_THIRD_FRONT)
 			m_camera_direction *= -1;
 
 		my_cp.Y += 2;
@@ -675,6 +676,11 @@ void Camera::drawWieldedTool(core::matrix4* translation)
 		cam->setTarget(focusPoint);
 	}
 	m_wieldmgr->drawAll();
+}
+
+CameraMode Camera::getCameraMode() const
+{
+	return m_freelook ? CAMERA_MODE_THIRD : m_camera_mode;
 }
 
 void Camera::toggleCameraMode()
