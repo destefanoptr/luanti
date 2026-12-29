@@ -64,9 +64,6 @@ public:
 		RANGESELECT,
 		ZOOM,
 
-		// Switch between the two block repetition intervals
-		BLOCK_SPEED_SHORTCUT,
-
 		QUICKTUNE_NEXT,
 		QUICKTUNE_PREV,
 		QUICKTUNE_INC,
