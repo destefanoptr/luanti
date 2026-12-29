@@ -421,9 +421,8 @@ static void applyColorAndMerge(std::vector<PreMeshBuffer> &prebuffers)
 	for (auto &p : prebuffers) {
 		// bake color into vertices
 		p.applyTileColor();
-		// erase color information for later comparisons
-		p.layer.has_color = false;
-		p.layer.color = 0;
+		// Keep layer.color: it is passed to the shader as materialColor so
+		// that the client-side fullbright can restore the node color tint.
 	}
 
 	std::unordered_map<TileLayer, size_t> seen;
@@ -530,6 +529,9 @@ MapBlockMesh::MapBlockMesh(Client *client, MeshMakeData *data):
 				material.MaterialType = m_shdrsrc->getShaderInfo(
 						p.layer.shader_id).material;
 				p.layer.applyMaterialOptions(material, layer);
+				// Node color tint (used by the fullbright shader path)
+				material.ColorParam = p.layer.color.getAlpha() == 0 ?
+						video::SColor(0xFFFFFFFF) : p.layer.color;
 			}
 
 			// Handle crack

@@ -18,6 +18,8 @@ uniform float animationTimer;
 uniform float crackAnimationLength;
 uniform float crackLevel;
 uniform float crackTextureScale;
+// Node color tint (palette / node color), set from the mesh buffer material.
+uniform lowp vec4 materialColor;
 // 1.0 when the client-side fullbright setting is enabled.
 uniform float f_fullbright;
 
@@ -589,9 +591,10 @@ void main(void)
 	}
 #endif
 
-	// Fullbright: draw the raw texture, ignore all lighting and shadows.
+	// Fullbright: draw the raw texture with its node color tint, ignore all
+	// lighting and shadows.
 	if (f_fullbright > 0.5)
-		col.rgb = base.rgb;
+		col.rgb = base.rgb * materialColor.rgb;
 
 	// Due to a bug in some (older ?) graphics stacks (possibly in the glsl compiler ?),
 	// the fog will only be rendered correctly if the last operation before the
